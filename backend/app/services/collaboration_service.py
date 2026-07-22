@@ -1,4 +1,4 @@
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -41,9 +41,11 @@ class CollaborationService:
         )
 
         count_result = await self.db.execute(
-            select(YjsUpdate).where(YjsUpdate.note_id == note.id)
+            select(func.count())
+            .select_from(YjsUpdate)
+            .where(YjsUpdate.note_id == note.id)
         )
-        if len(list(count_result.scalars())) >= settings.yjs_compaction_threshold:
+        if (count_result.scalar_one() or 0) >= settings.yjs_compaction_threshold:
             await self.compact_from_updates(note)
         return seq
 

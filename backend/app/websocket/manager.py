@@ -6,6 +6,7 @@ import redis.asyncio as aioredis
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.core.config import settings
+from app.core.logging import logger
 from app.core.rate_limit import get_redis
 from app.core.security import decode_access_token, hash_token
 from app.db.session import async_session_factory
@@ -82,6 +83,21 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
+
+
+async def _persist_yjs_update(slug: str, update: bytes) -> None:
+    """Write Yjs updates in the background so relay is not blocked on Postgres."""
+    try:
+        async with async_session_factory() as db:
+            note_service = NoteService(db)
+            note = await note_service.get_by_slug(slug)
+            if not note:
+                return
+            collab = CollaborationService(db)
+            await collab.apply_update(note, update)
+            await db.commit()
+    except Exception:
+        logger.exception("yjs_persist_failed", slug=slug)
 
 
 async def authenticate_ws(
@@ -167,9 +183,11 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
             state = await collab.get_document_state(note)
             if state:
                 if b"||" in state:
-                    snapshot, _rest = state.split(b"||", 1)
+                    snapshot, pending = state.split(b"||", 1)
                     if snapshot:
                         await websocket.send_bytes(b"\x01" + snapshot)
+                    if pending:
+                        await websocket.send_bytes(b"\x02" + pending)
                 else:
                     await websocket.send_bytes(b"\x01" + state)
             await websocket.send_json({
@@ -178,6 +196,10 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
                 "readOnly": note.is_read_only or access.is_read_only_context,
             })
             await db.commit()
+
+        can_write = not (
+            note.is_read_only or access.is_read_only_context or not access.can_write
+        )
 
         if slug not in manager.local_connections:
             manager.local_connections[slug] = {}
@@ -192,29 +214,17 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
                 data = message["bytes"]
                 if data[0:1] == b"\x02":
                     update = data[1:]
-                    async with async_session_factory() as db:
-                        note_service = NoteService(db)
-                        note = await note_service.get_by_slug(slug)
-                        if not note:
-                            break
-                        payload = decode_access_token(auth_data.get("accessToken")) if auth_data.get("accessToken") else None
-                        access = AccessService(db).resolve_access(
-                            note,
-                            management_token=auth_data.get("managementToken"),
-                            access_token_payload=payload,
-                            readonly_token=auth_data.get("readonlyToken"),
+                    if not can_write:
+                        await websocket.send_json(
+                            {"type": MessageType.ERROR, "message": "Read only"}
                         )
-                        if note.is_read_only or access.is_read_only_context or not access.can_write:
-                            await websocket.send_json({"type": MessageType.ERROR, "message": "Read only"})
-                            continue
-                        collab = CollaborationService(db)
-                        await collab.apply_update(note, update)
-                        await db.commit()
+                        continue
 
                     relay = b"\x02" + update
                     await manager.broadcast_local(slug, relay, exclude=session_id)
                     meta = json.dumps({"origin": session_id}).encode()
                     await manager.publish_redis(slug, meta + b"\x00" + relay)
+                    asyncio.create_task(_persist_yjs_update(slug, update))
 
             elif "text" in message and message["text"]:
                 text_data = json.loads(message["text"])

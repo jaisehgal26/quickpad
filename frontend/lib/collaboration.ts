@@ -32,6 +32,8 @@ export class NoteCollaboration {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private awarenessUsers = new Map<string, AwarenessUser>();
   private options: CollabOptions;
+  private pendingUpdate: Uint8Array | null = null;
+  private flushScheduled = false;
 
   constructor(options: CollabOptions) {
     this.options = options;
@@ -102,12 +104,25 @@ export class NoteCollaboration {
   }
 
   sendUpdate(update: Uint8Array) {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      const payload = new Uint8Array(update.length + 1);
-      payload[0] = 2;
-      payload.set(update, 1);
-      this.ws.send(payload);
-    }
+    this.pendingUpdate = this.pendingUpdate
+      ? Y.mergeUpdates([this.pendingUpdate, update])
+      : update;
+
+    if (this.flushScheduled) return;
+    this.flushScheduled = true;
+    requestAnimationFrame(() => this.flushPendingUpdate());
+  }
+
+  private flushPendingUpdate() {
+    this.flushScheduled = false;
+    if (!this.pendingUpdate || this.ws?.readyState !== WebSocket.OPEN) return;
+
+    const update = this.pendingUpdate;
+    this.pendingUpdate = null;
+    const payload = new Uint8Array(update.length + 1);
+    payload[0] = 2;
+    payload.set(update, 1);
+    this.ws.send(payload);
   }
 
   sendAwareness(user: AwarenessUser) {
@@ -125,6 +140,7 @@ export class NoteCollaboration {
 
   destroy() {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.flushPendingUpdate();
     this.ws?.close();
     this.persistence?.destroy();
     this.ydoc.destroy();

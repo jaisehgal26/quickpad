@@ -72,12 +72,8 @@ export function CollaborativeEditor({
 
     const view = new EditorView({ state, parent: containerRef.current });
 
-    const textObserver = () => onChange?.(ytext.toString());
-    ytext.observe(textObserver);
-
     return () => {
       collab.ydoc.off("update", updateHandler);
-      ytext.unobserve(textObserver);
       view.destroy();
     };
   }, [collab, readOnly, mono, onChange]);
