@@ -1,5 +1,10 @@
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# libpq query params that asyncpg does not accept in the URL
+_ASYNCPG_STRIP_QUERY_PARAMS = frozenset({"sslmode", "ssl", "channel_binding"})
 
 
 class Settings(BaseSettings):
@@ -27,10 +32,20 @@ class Settings(BaseSettings):
     def normalize_database_url(cls, value: str) -> str:
         """Support Neon/Heroku-style postgres:// URLs with async SQLAlchemy."""
         if value.startswith("postgres://"):
-            return value.replace("postgres://", "postgresql+asyncpg://", 1)
-        if value.startswith("postgresql://") and "+asyncpg" not in value:
-            return value.replace("postgresql://", "postgresql+asyncpg://", 1)
-        return value
+            value = value.replace("postgres://", "postgresql+asyncpg://", 1)
+        elif value.startswith("postgresql://") and "+asyncpg" not in value:
+            value = value.replace("postgresql://", "postgresql+asyncpg://", 1)
+
+        parsed = urlparse(value)
+        if not parsed.query:
+            return value
+
+        query = [
+            (key, val)
+            for key, val in parse_qsl(parsed.query, keep_blank_values=True)
+            if key not in _ASYNCPG_STRIP_QUERY_PARAMS
+        ]
+        return urlunparse(parsed._replace(query=urlencode(query)))
 
     @property
     def cors_origin_list(self) -> list[str]:
