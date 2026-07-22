@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: quickpad-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: bash scripts/start.sh
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MANAGEMENT_TOKEN_PEPPER
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://quickpad.jaisehgal.com
+      - key: FRONTEND_URL
+        value: https://quickpad.jaisehgal.com

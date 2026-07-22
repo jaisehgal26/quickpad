@@ -1,0 +1,40 @@
+---
+description: Core coding principles — simplicity, SOLID, KISS, DRY
+alwaysApply: true
+---
+
+# Coding Principles
+
+Write the simplest code that solves the problem. Prefer clarity over cleverness.
+
+## Simplicity First
+
+- One function = one job. If you cannot name it in a short verb phrase, split it.
+- Break complex logic into small, named steps — not one long block.
+- Prefer flat code over deep nesting (max 2–3 levels; extract early).
+- Delete dead code, unused imports, and speculative abstractions.
+
+## SOLID (practical)
+
+- **S** — One reason to change per module/class/function.
+- **O** — Extend via new code, not by editing stable code paths.
+- **L** — Subtypes must honor the contract of what they replace.
+- **I** — Small, focused interfaces; never force unused methods.
+- **D** — Depend on abstractions at boundaries (API, DB, external services), not concrete details.
+
+## KISS
+
+- No framework for a one-off. No helper for a single use.
+- Default to the language/framework built-in before adding a library.
+- If a junior dev cannot read it in one pass, simplify.
+
+## DRY
+
+- Extract duplication only when the *meaning* is the same, not just similar syntax.
+- Do not DRY too early — wait for the second real use case.
+- Shared logic lives in one place; configure with parameters, not copy-paste.
+
+## When Refactoring
+
+- Make it work → make it clear → make it reusable (in that order).
+- Smallest diff that improves readability wins.

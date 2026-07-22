@@ -1,0 +1,11 @@
+# Neon production (quickpad project)
+# Copy pooled connection string from Neon console → Connection Details → Pooled
+DATABASE_URL=postgresql://USER:PASSWORD@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require
+
+# Render production
+APP_ENV=production
+REDIS_URL=rediss://default:TOKEN@xxx.upstash.io:6379
+JWT_SECRET=generate-with-python-secrets-token-urlsafe-48
+MANAGEMENT_TOKEN_PEPPER=generate-with-python-secrets-token-urlsafe-48
+CORS_ORIGINS=https://quickpad.jaisehgal.com
+FRONTEND_URL=https://quickpad.jaisehgal.com

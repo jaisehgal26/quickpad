@@ -1,0 +1,12 @@
+# Vercel production environment variables
+# Set these in: Vercel → Project → Settings → Environment Variables
+
+NEXT_PUBLIC_API_URL=https://YOUR-RENDER-SERVICE.onrender.com
+NEXT_PUBLIC_WS_URL=wss://YOUR-RENDER-SERVICE.onrender.com
+NEXT_PUBLIC_APP_URL=https://quickpad.jaisehgal.com
+
+# Vercel project settings:
+# - Root Directory: frontend
+# - Framework Preset: Next.js
+# - Build Command: npm run build (from vercel.json)
+# - Install Command: npm ci (from vercel.json)

@@ -1,0 +1,29 @@
+---
+description: QuickPad monorepo layout and stack conventions
+alwaysApply: true
+---
+
+# QuickPad Monorepo
+
+FastAPI backend + Next.js frontend monorepo.
+
+## Layout
+
+| Path | Purpose |
+|------|---------|
+| `backend/` | FastAPI backend |
+| `frontend/` | Next.js frontend (App Router) |
+| `docs/` | Architecture and SDLC handoffs |
+| `.cursor/agents/` | SDLC pipeline agents |
+| `.cursor/rules/` | Coding standards |
+
+## Stack boundaries
+
+- **API changes** → `backend/` only
+- **UI changes** → `frontend/` only
+
+## Commands
+
+- API tests: `pytest` from `backend/`
+- Web: npm scripts from `frontend/`
+- Read `docs/architecture.md` before structural changes

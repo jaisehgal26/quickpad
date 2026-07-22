@@ -1,0 +1,58 @@
+---
+description: Python and FastAPI backend standards
+globs: **/*.py
+alwaysApply: false
+---
+
+# Python / FastAPI
+
+## Structure (QuickPad — `backend/`)
+
+- **Endpoint** — `app/api/v1/endpoints/` — HTTP only: parse input, call service, return response.
+- **Service** — `app/services/` — business logic; no HTTP or ORM details.
+- **Repository** — `app/repositories/` — database access; no business rules.
+- **Schema** — `app/schemas/` — Pydantic request/response validation.
+- **Model** — `app/models/` — ORM entities; no API serialization logic.
+- **Core** — `app/core/` — config, dependencies, security, DB session.
+
+Keep this flow: `endpoint → service → repository`.
+
+## Simplicity
+
+```python
+# ❌ BAD — logic in the router
+@router.post("/orders")
+def create_order(data: OrderCreate, db: Session = Depends(get_db)):
+    total = sum(i.price * i.qty for i in data.items)
+    if total <= 0:
+        raise HTTPException(400, "Invalid total")
+    ...
+
+# ✅ GOOD — thin router, logic in service
+@router.post("/orders", response_model=OrderRead)
+def create_order(data: OrderCreate, service: OrderService = Depends(get_order_service)):
+    return service.create_order(data)
+```
+
+## Python Style
+
+- Type-hint all public functions. Use `|` unions (3.10+) or `Optional`.
+- Prefer dataclasses/Pydantic models over raw dicts at boundaries.
+- Use explicit exceptions in services; map to HTTP status in routers only.
+- f-strings for formatting; pathlib for paths.
+
+## FastAPI
+
+- One router per domain under `app/api/v1/endpoints/`.
+- Use `Depends()` for auth, DB session, and service injection.
+- `response_model` on routes for consistent API output.
+- Settings via `pydantic-settings`; never read `os.environ` scattered in code.
+
+## Async
+
+- Use `async def` only when awaiting I/O (DB, HTTP, file). CPU-bound work stays sync or uses a worker.
+
+## Imports
+
+- Standard library → third party → local app imports.
+- No wildcard imports (`from x import *`).

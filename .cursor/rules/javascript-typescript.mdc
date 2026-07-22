@@ -1,0 +1,55 @@
+---
+description: JavaScript and TypeScript standards
+globs: **/*.{ts,tsx,js,jsx,mjs,cjs}
+alwaysApply: false
+---
+
+# JavaScript / TypeScript
+
+## Types
+
+- Prefer `strict` TypeScript. No `any` unless documented and unavoidable.
+- Use `unknown` + narrowing instead of `any` for external data.
+- Export types/interfaces for public API surfaces; infer types locally when obvious.
+
+## Structure
+
+```typescript
+// ❌ BAD — mixed concerns
+async function submitOrder(cart: Cart) {
+  const total = cart.items.reduce((s, i) => s + i.price * i.q, 0);
+  const res = await fetch("/api/orders", { method: "POST", body: JSON.stringify({ total }) });
+  return res.json();
+}
+
+// ✅ GOOD — split calculation, transport, orchestration
+function calculateCartTotal(items: CartItem[]): number { ... }
+async function createOrder(payload: CreateOrderPayload): Promise<Order> { ... }
+async function submitOrder(cart: Cart): Promise<Order> {
+  return createOrder({ items: cart.items, total: calculateCartTotal(cart.items) });
+}
+```
+
+## Async & Errors
+
+- Always `await` or explicitly handle promises — no floating promises.
+- Use typed errors or result objects at boundaries; avoid bare `throw "string"`.
+
+## Modules
+
+- Named exports over default exports for shared modules.
+- Keep side effects out of module top-level except app entry/bootstrap.
+
+## React / Next.js (`frontend/`)
+
+- App Router: routes in `app/`, shared UI in `components/`, API client in `lib/`.
+- Server Components for data fetching; Client Components only for interactivity.
+- Call the FastAPI backend via `lib/` API helpers — do not duplicate business logic in the web layer.
+- Extract hooks when logic is reused or a component exceeds ~80 lines.
+- Browser env: `NEXT_PUBLIC_*` only. Server-only secrets use `API_URL` etc. without the prefix.
+
+## Style
+
+- Prefer `const`; use `let` only when reassigned.
+- Early returns over nested `if/else`.
+- Destructure at the top of functions when it improves readability.
