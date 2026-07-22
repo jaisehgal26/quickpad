@@ -3,8 +3,8 @@
 /* eslint-disable react-hooks/set-state-in-effect -- data fetch and collab lifecycle on mount */
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import Link from "next/link";
 import { NotepadShell } from "@/components/layout/notepad-shell";
+import { NoteUnavailableView } from "@/components/notes/note-unavailable-view";
 import { CollaborativeEditor } from "@/components/editor/collaborative-editor";
 import { ShareDialog } from "@/components/notes/share-dialog";
 import { PasswordGate } from "@/components/notes/password-gate";
@@ -41,6 +41,7 @@ export function NoteEditorPage({
   const [loading, setLoading] = useState(true);
   const [needsPassword, setNeedsPassword] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const [canClaimSlug, setCanClaimSlug] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const [content, setContent] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
@@ -60,6 +61,19 @@ export function NoteEditorPage({
     setNeedsPassword(true);
     setLoading(false);
   }, [slug]);
+
+  const destroyCollab = useCallback(() => {
+    collabRef.current?.destroy();
+    collabRef.current = null;
+    setCollab(null);
+  }, []);
+
+  const showNoteUnavailable = useCallback(() => {
+    destroyCollab();
+    setNote(null);
+    setCanClaimSlug(false);
+    setUnavailable(true);
+  }, [destroyCollab]);
 
   const loadNote = useCallback(async () => {
     setLoading(true);
@@ -82,7 +96,11 @@ export function NoteEditorPage({
         if (e.status === 401) {
           clearAccessToken(slug);
           setNeedsPassword(true);
-        } else if (e.status === 404 || e.status === 410) {
+        } else if (e.status === 404) {
+          setCanClaimSlug(true);
+          setUnavailable(true);
+        } else if (e.status === 410) {
+          setCanClaimSlug(false);
           setUnavailable(true);
         }
       }
@@ -109,6 +127,7 @@ export function NoteEditorPage({
       onStateChange: setConnectionState,
       onSaveStatusChange: setSaveStatus,
       onAuthRequired: lockNote,
+      onNoteUnavailable: showNoteUnavailable,
     });
     instance.connect();
     instance.sendAwareness({
@@ -124,7 +143,7 @@ export function NoteEditorPage({
       collabRef.current = null;
       setCollab(null);
     };
-  }, [note, slug, needsPassword, unavailable, readonlyToken, lockNote]);
+  }, [note, slug, needsPassword, unavailable, readonlyToken, lockNote, showNoteUnavailable]);
 
   useEffect(() => {
     if (!note?.is_password_protected || needsPassword) return;
@@ -167,15 +186,15 @@ export function NoteEditorPage({
   if (unavailable) {
     return (
       <NotepadShell>
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center sm:py-24">
-          <h1 className="text-xl font-medium">Note unavailable</h1>
-          <p className="text-neutral-500">
-            This note may have expired, been deleted, or does not exist.
-          </p>
-          <Link href="/" className="text-sm text-violet-600 hover:underline">
-            Back to home
-          </Link>
-        </div>
+        <NoteUnavailableView
+          slug={slug}
+          canCreate={canClaimSlug}
+          onCreated={async () => {
+            setUnavailable(false);
+            setCanClaimSlug(false);
+            await loadNote();
+          }}
+        />
       </NotepadShell>
     );
   }
@@ -247,7 +266,12 @@ export function NoteEditorPage({
       </div>
 
       <ShareDialog note={note} open={shareOpen} onClose={() => setShareOpen(false)} />
-      <DeleteNoteDialog note={note} open={deleteOpen} onClose={() => setDeleteOpen(false)} />
+      <DeleteNoteDialog
+        note={note}
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={destroyCollab}
+      />
       <NoteSettings
         note={note}
         open={settingsOpen}

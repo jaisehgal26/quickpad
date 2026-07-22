@@ -24,6 +24,7 @@ export interface CollabOptions {
   onAwareness?: (users: AwarenessUser[]) => void;
   onReadOnly?: (readOnly: boolean) => void;
   onAuthRequired?: () => void;
+  onNoteUnavailable?: () => void;
 }
 
 export interface AwarenessUser {
@@ -43,6 +44,7 @@ export class NoteCollaboration {
   private pendingUpdate: Uint8Array | null = null;
   private flushScheduled = false;
   private lastSavedAt: Date | null = null;
+  private shouldReconnect = true;
 
   constructor(options: CollabOptions) {
     this.options = options;
@@ -53,6 +55,8 @@ export class NoteCollaboration {
   }
 
   connect() {
+    if (!this.shouldReconnect) return;
+
     this.options.onStateChange?.("connecting");
     const url = `${WS_URL}/ws/notes/${encodeURIComponent(this.options.slug)}`;
     this.ws = new WebSocket(url);
@@ -82,8 +86,13 @@ export class NoteCollaboration {
           this.handleAwareness(data);
         } else if (data.type === "error") {
           if (data.message === "Authentication required") {
-            this.ws?.close();
+            this.stopReconnecting();
             this.options.onAuthRequired?.();
+            return;
+          }
+          if (data.message === "Note not available") {
+            this.stopReconnecting();
+            this.options.onNoteUnavailable?.();
             return;
           }
           console.error(data.message);
@@ -106,6 +115,7 @@ export class NoteCollaboration {
     };
 
     this.ws.onclose = () => {
+      if (!this.shouldReconnect) return;
       this.options.onStateChange?.("reconnecting");
       this.notifySaveStatus("reconnecting");
       this.scheduleReconnect();
@@ -128,8 +138,19 @@ export class NoteCollaboration {
   }
 
   private scheduleReconnect() {
+    if (!this.shouldReconnect) return;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => this.connect(), 2000);
+  }
+
+  private stopReconnecting() {
+    this.shouldReconnect = false;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.ws?.close();
+    this.ws = null;
   }
 
   sendUpdate(update: Uint8Array) {
@@ -176,9 +197,8 @@ export class NoteCollaboration {
   }
 
   destroy() {
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.stopReconnecting();
     this.flushPendingUpdate();
-    this.ws?.close();
     this.persistence?.destroy();
     this.ydoc.destroy();
   }

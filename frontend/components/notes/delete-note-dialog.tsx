@@ -12,10 +12,12 @@ export function DeleteNoteDialog({
   note,
   open,
   onClose,
+  onDeleted,
 }: {
   note: Note;
   open: boolean;
   onClose: () => void;
+  onDeleted?: () => void;
 }) {
   const router = useRouter();
   const [confirmSlug, setConfirmSlug] = useState("");
@@ -45,6 +47,7 @@ export function DeleteNoteDialog({
     try {
       await api.deleteNote(note.slug, accessToken);
       clearNoteStorage(note.slug);
+      onDeleted?.();
       onClose();
       router.push("/");
     } catch {
