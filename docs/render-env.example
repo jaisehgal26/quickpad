@@ -8,6 +8,5 @@ DATABASE_URL=postgresql://neondb_owner:YOUR_PASSWORD@ep-mute-poetry-aurlspno-poo
 APP_ENV=production
 REDIS_URL=rediss://default:TOKEN@xxx.upstash.io:6379
 JWT_SECRET=generate-with-python-secrets-token-urlsafe-48
-MANAGEMENT_TOKEN_PEPPER=generate-with-python-secrets-token-urlsafe-48
 CORS_ORIGINS=https://quickpad.jaisehgal.com
 FRONTEND_URL=https://quickpad.jaisehgal.com

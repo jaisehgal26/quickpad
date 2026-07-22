@@ -1,6 +1,6 @@
 import { NotepadShell } from "@/components/layout/notepad-shell";
+import { QuickPadLogo } from "@/components/layout/quickpad-logo";
 import { CreateNoteForm } from "@/components/notes/create-note-form";
-import { RecentNotes } from "@/components/notes/recent-notes-loader";
 import { createPageMetadata } from "@/lib/seo";
 import Link from "next/link";
 
@@ -15,24 +15,22 @@ export const metadata = createPageMetadata({
 export default function HomePage() {
   return (
     <NotepadShell>
-      <header className="flex items-center justify-between border-b border-neutral-100 px-4 py-3">
-        <Link href="/" className="flex items-center gap-2 text-lg font-normal tracking-tight text-neutral-800">
-          <span className="text-violet-600" aria-hidden>
-            ✎
-          </span>
-          quickpad
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-neutral-100 px-4 sm:px-5">
+        <Link href="/" className="flex h-9 items-center rounded-md transition-opacity hover:opacity-90">
+          <QuickPadLogo />
         </Link>
       </header>
 
-      <main className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-        <h1 className="mb-2 text-2xl font-normal text-neutral-800">
-          Write together. Share with a link.
-        </h1>
-        <p className="mb-8 max-w-md text-sm text-neutral-500">
-          A fast, private collaborative notepad with no account required.
-        </p>
-        <CreateNoteForm />
-        <RecentNotes />
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-6 text-center sm:px-8">
+        <div className="flex w-full max-w-md flex-col items-center">
+          <h1 className="mb-2 text-xl font-normal text-neutral-800 sm:text-2xl">
+            Write together. Share with a link.
+          </h1>
+          <p className="mb-8 max-w-md text-sm text-neutral-500">
+            A fast, private collaborative notepad with no account required.
+          </p>
+          <CreateNoteForm />
+        </div>
       </main>
     </NotepadShell>
   );

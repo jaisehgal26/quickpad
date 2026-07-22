@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import notes, versions, websocket
+from app.api.routes import notes, websocket
 from app.core.config import settings
 from app.core.rate_limit import close_redis
 from app.websocket.manager import manager
@@ -34,7 +34,6 @@ else:
 app.add_middleware(CORSMiddleware, **cors_kwargs)
 
 app.include_router(notes.router)
-app.include_router(versions.router)
 app.include_router(websocket.router)
 
 

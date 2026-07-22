@@ -36,7 +36,6 @@ services:
       DATABASE_URL: postgresql+asyncpg://quickpad:quickpad@postgres:5432/quickpad
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: dev-jwt-secret-change-in-production
-      MANAGEMENT_TOKEN_PEPPER: dev-pepper-change-in-production
       CORS_ORIGINS: http://localhost:3000
       FRONTEND_URL: http://localhost:3000
     depends_on:
@@ -46,25 +45,25 @@ services:
         condition: service_healthy
     volumes:
       - ./backend:/app
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    command: sh scripts/docker-dev.sh
 
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    ports:
-      - "3000:3000"
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
-      NEXT_PUBLIC_WS_URL: ws://localhost:8000
-      NEXT_PUBLIC_APP_URL: http://localhost:3000
-    depends_on:
-      - backend
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-      - /app/.next
-    command: npm run dev
+  # frontend:
+  #   build:
+  #     context: ./frontend
+  #     dockerfile: Dockerfile
+  #   ports:
+  #     - "3000:3000"
+  #   environment:
+  #     NEXT_PUBLIC_API_URL: http://localhost:8000
+  #     NEXT_PUBLIC_WS_URL: ws://localhost:8000
+  #     NEXT_PUBLIC_APP_URL: http://localhost:3000
+  #   depends_on:
+  #     - backend
+  #   volumes:
+  #     - ./frontend:/app
+  #     - /app/node_modules
+  #     - /app/.next
+  #   command: npm run dev
 
 volumes:
   postgres_data:

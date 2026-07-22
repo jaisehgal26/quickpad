@@ -1,18 +1,16 @@
-from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import (
-    generate_management_token,
     generate_readonly_token,
     hash_password,
     hash_token,
     verify_password,
 )
-from app.db.models import BurnStatus, Note, NoteVersion
+from app.db.models import Note
 from app.utils.slug import generate_random_slug, slug_unavailability_reason, validate_custom_slug
 from app.utils.urls import note_readonly_path
 
@@ -51,11 +49,8 @@ class NoteService:
             raise NoteUnavailableError("Note is not available")
         if note.expires_at and note.expires_at.replace(tzinfo=UTC) <= datetime.now(UTC):
             raise NoteUnavailableError("Note has expired")
-        if note.burn_status == BurnStatus.COMPLETED:
-            raise NoteUnavailableError("Note is not available")
 
-    async def create_note(self, custom_slug: str | None = None, title: str = "Untitled") -> tuple[Note, str]:
-        management_token = generate_management_token()
+    async def create_note(self, custom_slug: str | None = None, title: str = "Untitled") -> Note:
         slug = custom_slug.strip().lower() if custom_slug else generate_random_slug()
 
         if custom_slug:
@@ -69,12 +64,11 @@ class NoteService:
         note = Note(
             slug=slug,
             title=title[: settings.max_title_length],
-            management_token_hash=hash_token(management_token),
             content_snapshot=b"",
         )
         self.db.add(note)
         await self.db.flush()
-        return note, management_token
+        return note
 
     async def check_slug_availability(self, slug: str) -> tuple[bool, str | None, str | None]:
         slug = slug.strip().lower()
@@ -123,11 +117,6 @@ class NoteService:
         note.expires_at = expires_at
         return note
 
-    async def set_burn_after_reading(self, note: Note, enabled: bool) -> Note:
-        note.burn_after_reading = enabled
-        note.burn_status = BurnStatus.ARMED if enabled else BurnStatus.DISABLED
-        return note
-
     async def generate_readonly_link(self, note: Note) -> tuple[str, str]:
         token = generate_readonly_token()
         note.readonly_token_hash = hash_token(token)
@@ -143,58 +132,3 @@ class NoteService:
             except UnicodeDecodeError:
                 return ""
         return ""
-
-    async def maybe_create_version(self, note: Note, content: str, session_id: str | None) -> None:
-        now = datetime.now(UTC)
-        if note.last_version_snapshot_at:
-            elapsed = (now - note.last_version_snapshot_at.replace(tzinfo=UTC)).total_seconds()
-            if elapsed < 300:
-                return
-
-        count_result = await self.db.execute(
-            select(func.count()).select_from(NoteVersion).where(NoteVersion.note_id == note.id)
-        )
-        count = count_result.scalar() or 0
-
-        version = NoteVersion(
-            note_id=note.id,
-            title=note.title,
-            content=content,
-            version_number=note.version,
-            created_by_session=session_id,
-        )
-        self.db.add(version)
-        note.version += 1
-        note.last_version_snapshot_at = now
-
-        if count >= settings.version_retention_limit:
-            oldest = await self.db.execute(
-                select(NoteVersion)
-                .where(NoteVersion.note_id == note.id)
-                .order_by(NoteVersion.created_at.asc())
-                .limit(count - settings.version_retention_limit + 1)
-            )
-            for old in oldest.scalars():
-                await self.db.delete(old)
-
-    async def get_versions(self, note_id: UUID) -> list[NoteVersion]:
-        result = await self.db.execute(
-            select(NoteVersion)
-            .where(NoteVersion.note_id == note_id)
-            .order_by(NoteVersion.version_number.desc())
-        )
-        return list(result.scalars())
-
-    async def get_version(self, note_id: UUID, version_id: UUID) -> NoteVersion | None:
-        result = await self.db.execute(
-            select(NoteVersion).where(
-                NoteVersion.note_id == note_id, NoteVersion.id == version_id
-            )
-        )
-        return result.scalar_one_or_none()
-
-    async def restore_version(self, note: Note, version: NoteVersion) -> None:
-        await self.maybe_create_version(note, version.content, None)
-        note.title = version.title
-        note.content_snapshot = version.content.encode("utf-8")
-        note.updated_at = datetime.now(UTC)

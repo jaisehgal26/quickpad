@@ -1,10 +1,9 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
-from app.db.models import BurnStatus, Note, NoteAccessSession, NoteVersion, YjsUpdate
+from app.db.models import Note, NoteAccessSession
 
 
 class CleanupService:
@@ -24,26 +23,6 @@ class CleanupService:
         for note in result.scalars():
             note.deleted_at = now
             count += 1
-        return count
-
-    async def cleanup_burned_notes(self) -> int:
-        now = datetime.now(UTC)
-        grace = timedelta(seconds=settings.burn_grace_period_seconds)
-        result = await self.db.execute(
-            select(Note).where(
-                Note.burn_status == BurnStatus.TRIGGERED,
-                Note.deleted_at.is_(None),
-            )
-        )
-        count = 0
-        for note in result.scalars():
-            if note.updated_at.replace(tzinfo=UTC) + grace <= now:
-                note.burn_status = BurnStatus.COMPLETED
-                note.deleted_at = now
-                note.content_snapshot = None
-                await self.db.execute(delete(YjsUpdate).where(YjsUpdate.note_id == note.id))
-                await self.db.execute(delete(NoteVersion).where(NoteVersion.note_id == note.id))
-                count += 1
         return count
 
     async def cleanup_stale_sessions(self) -> int:

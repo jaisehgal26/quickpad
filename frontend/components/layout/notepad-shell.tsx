@@ -1,23 +1,11 @@
-import { AdSlot } from "@/components/layout/ad-slot";
-import { SiteFooter } from "@/components/layout/site-footer";
-
-export function NotepadShell({
-  children,
-  showSiteFooter = true,
-}: {
-  children: React.ReactNode;
-  showSiteFooter?: boolean;
-}) {
+export function NotepadShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-[#ececec]">
-      <AdSlot position="top" />
-      <div className="mx-auto w-full max-w-4xl px-3">
-        <div className="flex min-h-[calc(100vh-280px)] flex-col border border-neutral-200 bg-white shadow-sm">
+    <div className="flex h-dvh max-h-dvh flex-col overflow-hidden bg-[#ececec] sm:py-2">
+      <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col px-0 sm:px-3">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-0 bg-white sm:border sm:border-neutral-200 sm:shadow-sm">
           {children}
         </div>
       </div>
-      {showSiteFooter && <SiteFooter />}
-      <AdSlot position="bottom" />
     </div>
   );
 }

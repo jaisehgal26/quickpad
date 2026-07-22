@@ -15,17 +15,14 @@ class Settings(BaseSettings):
     database_url: str
     redis_url: str
     jwt_secret: str
-    management_token_pepper: str
     cors_origins: str = "http://localhost:3000"
     frontend_url: str = "http://localhost:3000"
     access_token_expire_minutes: int = 60
     password_attempt_limit: int = 5
     password_attempt_window_seconds: int = 900
-    version_retention_limit: int = 50
     max_note_size_bytes: int = 1_048_576
     max_title_length: int = 200
     yjs_compaction_threshold: int = 100
-    burn_grace_period_seconds: int = 30
 
     @field_validator("database_url", mode="before")
     @classmethod

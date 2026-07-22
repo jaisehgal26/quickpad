@@ -8,7 +8,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from app.core.config import settings
 from app.core.logging import logger
 from app.core.rate_limit import get_redis
-from app.core.security import decode_access_token, hash_token
+from app.core.security import decode_access_token
 from app.db.session import async_session_factory
 from app.services.access_service import AccessContext, AccessService
 from app.services.collaboration_service import CollaborationService
@@ -116,21 +116,19 @@ async def authenticate_ws(
         except NoteUnavailableError:
             raise
 
-        management_token = auth_data.get("managementToken")
         access_token = auth_data.get("accessToken")
         readonly_token = auth_data.get("readonlyToken")
         payload = decode_access_token(access_token) if access_token else None
 
-        access = access_service.resolve_access(
-            note,
-            management_token=management_token,
-            access_token_payload=payload,
-            readonly_token=readonly_token,
-        )
+        try:
+            access = access_service.resolve_access(
+                note,
+                access_token_payload=payload,
+                readonly_token=readonly_token,
+            )
+        except NoteUnavailableError:
+            raise NoteUnavailableError("Authentication required") from None
         access.session_id = auth_data.get("sessionId")
-
-        if note.is_password_protected and not access.can_manage and not payload and not readonly_token:
-            raise NoteUnavailableError("Authentication required")
 
         collab = CollaborationService(db)
         await db.commit()
@@ -166,18 +164,17 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
                 if auth_data.get("accessToken")
                 else None
             )
-            access = access_service.resolve_access(
-                note,
-                management_token=auth_data.get("managementToken"),
-                access_token_payload=payload,
-                readonly_token=auth_data.get("readonlyToken"),
-            )
-            access.session_id = session_id
-
-            if note.is_password_protected and not access.can_manage and not payload and not auth_data.get("readonlyToken"):
+            try:
+                access = access_service.resolve_access(
+                    note,
+                    access_token_payload=payload,
+                    readonly_token=auth_data.get("readonlyToken"),
+                )
+            except NoteUnavailableError:
                 await websocket.send_json({"type": MessageType.ERROR, "message": "Authentication required"})
                 await websocket.close()
                 return
+            access.session_id = session_id
 
             collab = CollaborationService(db)
             state = await collab.get_document_state(note)

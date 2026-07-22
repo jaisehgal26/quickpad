@@ -2,19 +2,17 @@
 
 **Write together. Share with a link.**
 
-A fast, private collaborative notepad with no account required. Create notes instantly, collaborate in real time via Yjs, and control access with passwords, read-only links, expiration, and burn-after-reading.
+A fast, private collaborative notepad with no account required. Create notes instantly, collaborate in real time via Yjs, and control access with optional passwords and read-only links.
 
 ## Features
 
 - Instant note creation (random or custom URLs)
 - Real-time collaboration (Yjs + CodeMirror 6 + WebSockets)
 - Redis pub/sub for multi-instance WebSocket sync
-- Password protection with Argon2 hashing
+- Password protection with 1-hour unlock sessions
 - Read-only mode (backend-enforced)
-- Version history with restore
-- Markdown preview (sanitized)
 - Offline editing with IndexedDB recovery
-- Expiration and burn-after-reading
+- Expiration (optional)
 - Docker Compose for local development
 
 ## Architecture
@@ -28,11 +26,11 @@ Redis         WebSocket pub/sub, rate limiting
 
 ## Security model
 
-| Token | Purpose |
-|-------|---------|
-| Management token | Issued on note creation; stored hashed in DB; raw token in `localStorage` |
-| Access JWT | Short-lived token after password unlock |
-| Read-only token | Shared via `?view=readonly&token=...` |
+| Access | Who can use the note |
+|--------|----------------------|
+| Open link | Anyone with the URL can view, edit, and delete |
+| Password protected | Anyone who knows the password (1-hour unlock session) |
+| Read-only link | View only via `?view=readonly&token=...` |
 
 WebSocket connections authenticate via first-message auth payload.
 
@@ -119,10 +117,6 @@ Use `render.yaml` for one-click Render setup. Set Vercel **Root Directory** to `
 - Periodic compaction to `content_snapshot`
 - Redis pub/sub broadcasts updates across backend instances
 
-## Burn-after-reading
-
-When armed, the first non-creator content access atomically triggers burn. After a grace period, the note and all related data are permanently deleted.
-
 ## Cleanup worker
 
 ```bash
@@ -130,7 +124,7 @@ cd backend
 python -m app.scripts.cleanup
 ```
 
-Run as a cron job in production for expired/burned notes and stale sessions.
+Run as a cron job in production for expired notes and stale sessions.
 
 ## License
 

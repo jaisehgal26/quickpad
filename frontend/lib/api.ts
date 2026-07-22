@@ -12,12 +12,11 @@ export class ApiError extends Error {
 
 async function request<T>(
   path: string,
-  options: RequestInit & { managementToken?: string; accessToken?: string } = {},
+  options: RequestInit & { accessToken?: string } = {},
 ): Promise<T> {
-  const { managementToken, accessToken, ...init } = options;
+  const { accessToken, ...init } = options;
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
-  if (managementToken) headers.set("X-Management-Token", managementToken);
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
 
   const res = await fetch(`${API_URL}${path}`, { ...init, headers });
@@ -36,8 +35,6 @@ export interface Note {
   is_read_only: boolean;
   is_password_protected: boolean;
   expires_at: string | null;
-  burn_after_reading: boolean;
-  burn_status: string;
   created_at: string;
   updated_at: string;
   content?: string | null;
@@ -45,7 +42,6 @@ export interface Note {
 
 export interface NoteCreateResponse {
   note: Note;
-  management_token: string;
   url: string;
 }
 
@@ -58,17 +54,17 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
-  checkAvailability: (slug: string) =>
+  checkAvailability: (slug: string, signal?: AbortSignal) =>
     request<{
       slug: string;
       available: boolean;
       reason: "reserved" | "taken" | "invalid" | null;
       message: string | null;
-    }>(`/api/notes/${encodeURIComponent(slug)}/availability`),
+    }>(`/api/notes/${encodeURIComponent(slug)}/availability`, { signal }),
 
   getNote: (
     slug: string,
-    tokens?: { managementToken?: string; accessToken?: string; readonlyToken?: string },
+    tokens?: { accessToken?: string; readonlyToken?: string },
   ) => {
     const params = new URLSearchParams();
     if (tokens?.readonlyToken) {
@@ -77,95 +73,59 @@ export const api = {
     const qs = params.toString();
     return request<Note>(
       `/api/notes/${encodeURIComponent(slug)}${qs ? `?${qs}` : ""}`,
-      tokens ?? {},
+      { accessToken: tokens?.accessToken },
     );
   },
 
-  updateNote: (
-    slug: string,
-    data: { title?: string },
-    managementToken?: string,
-  ) =>
+  updateNote: (slug: string, data: { title?: string }, accessToken?: string) =>
     request<Note>(`/api/notes/${encodeURIComponent(slug)}`, {
       method: "PATCH",
       body: JSON.stringify(data),
-      managementToken,
+      accessToken,
     }),
 
   unlockNote: (slug: string, password: string) =>
-    request<{ access_token: string; permission: string }>(
+    request<{ access_token: string; permission: string; expires_at: string }>(
       `/api/notes/${encodeURIComponent(slug)}/unlock`,
       { method: "POST", body: JSON.stringify({ password }) },
     ),
 
-  setPassword: (slug: string, password: string, managementToken: string) =>
+  setPassword: (slug: string, password: string, accessToken?: string) =>
     request<void>(`/api/notes/${encodeURIComponent(slug)}/password`, {
       method: "PUT",
       body: JSON.stringify({ password }),
-      managementToken,
+      accessToken,
     }),
 
-  removePassword: (slug: string, managementToken: string) =>
+  removePassword: (slug: string, password: string) =>
     request<void>(`/api/notes/${encodeURIComponent(slug)}/password`, {
       method: "DELETE",
-      managementToken,
+      body: JSON.stringify({ password }),
     }),
 
-  updatePermissions: (slug: string, is_read_only: boolean, managementToken: string) =>
+  updatePermissions: (slug: string, is_read_only: boolean, accessToken?: string) =>
     request<Note>(`/api/notes/${encodeURIComponent(slug)}/permissions`, {
       method: "PUT",
       body: JSON.stringify({ is_read_only }),
-      managementToken,
+      accessToken,
     }),
 
-  updateExpiration: (
-    slug: string,
-    expires_at: string | null,
-    managementToken: string,
-  ) =>
+  updateExpiration: (slug: string, expires_at: string | null, accessToken?: string) =>
     request<Note>(`/api/notes/${encodeURIComponent(slug)}/expiration`, {
       method: "PUT",
       body: JSON.stringify({ expires_at }),
-      managementToken,
+      accessToken,
     }),
 
-  updateBurn: (slug: string, enabled: boolean, managementToken: string) =>
-    request<Note>(`/api/notes/${encodeURIComponent(slug)}/burn-after-reading`, {
-      method: "PUT",
-      body: JSON.stringify({ enabled }),
-      managementToken,
-    }),
-
-  deleteNote: (slug: string, managementToken: string) =>
+  deleteNote: (slug: string, accessToken?: string) =>
     request<void>(`/api/notes/${encodeURIComponent(slug)}`, {
       method: "DELETE",
-      managementToken,
+      accessToken,
     }),
 
-  readonlyLink: (slug: string, managementToken: string) =>
+  readonlyLink: (slug: string, accessToken?: string) =>
     request<{ url: string; token: string }>(
       `/api/notes/${encodeURIComponent(slug)}/readonly-link`,
-      { method: "POST", managementToken },
-    ),
-
-  listVersions: (slug: string, tokens?: { managementToken?: string; accessToken?: string }) =>
-    request<{ versions: Version[] }>(
-      `/api/notes/${encodeURIComponent(slug)}/versions`,
-      tokens ?? {},
-    ),
-
-  restoreVersion: (slug: string, versionId: string, managementToken: string) =>
-    request<Version>(
-      `/api/notes/${encodeURIComponent(slug)}/versions/${versionId}/restore`,
-      { method: "POST", managementToken },
+      { method: "POST", accessToken },
     ),
 };
-
-export interface Version {
-  id: string;
-  version_number: number;
-  title: string;
-  content: string;
-  created_at: string;
-  created_by_session: string | null;
-}

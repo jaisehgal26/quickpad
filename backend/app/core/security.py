@@ -22,19 +22,15 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 def hash_token(token: str) -> str:
-    payload = f"{token}{settings.management_token_pepper}".encode()
+    payload = f"{token}{settings.jwt_secret}".encode()
     return hashlib.sha256(payload).hexdigest()
-
-
-def generate_management_token() -> str:
-    return secrets.token_urlsafe(32)
 
 
 def generate_readonly_token() -> str:
     return secrets.token_urlsafe(24)
 
 
-def create_access_token(note_id: str, permission: str = "read_write") -> str:
+def create_access_token(note_id: str, permission: str = "read_write") -> tuple[str, datetime]:
     expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
     payload = {
         "sub": note_id,
@@ -42,7 +38,7 @@ def create_access_token(note_id: str, permission: str = "read_write") -> str:
         "exp": expire,
         "type": "note_access",
     }
-    return jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
+    return jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM), expire
 
 
 def decode_access_token(token: str) -> dict[str, Any] | None:

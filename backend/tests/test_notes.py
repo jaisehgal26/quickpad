@@ -4,7 +4,6 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
-from app.core.security import hash_token
 from app.db.models import Base
 from app.main import app
 from app.db.session import get_db
@@ -64,7 +63,7 @@ async def test_create_random_note(client):
     assert res.status_code == 201
     data = res.json()
     assert data["note"]["slug"]
-    assert data["management_token"]
+    assert data["url"]
 
 
 @pytest.mark.asyncio
@@ -99,7 +98,7 @@ async def test_slug_availability(client):
 
 @pytest.mark.asyncio
 async def test_reserved_slug_availability(client):
-    res = await client.get("/api/notes/about/availability")
+    res = await client.get("/api/notes/api/availability")
     assert res.status_code == 200
     data = res.json()
     assert data["available"] is False
@@ -109,19 +108,17 @@ async def test_reserved_slug_availability(client):
 
 @pytest.mark.asyncio
 async def test_reserved_slug_create(client):
-    res = await client.post("/api/notes", json={"custom_slug": "privacy"})
+    res = await client.post("/api/notes", json={"custom_slug": "admin"})
     assert res.status_code == 422
     assert "reserved" in res.json()["detail"].lower()
 
 
 @pytest.mark.asyncio
 async def test_password_protection(client):
-    create = await client.post("/api/notes", json={"custom_slug": "pwd-note"})
-    token = create.json()["management_token"]
+    await client.post("/api/notes", json={"custom_slug": "pwd-note"})
     res = await client.put(
         "/api/notes/pwd-note/password",
         json={"password": "secret123"},
-        headers={"X-Management-Token": token},
     )
     assert res.status_code == 204
 
@@ -130,17 +127,35 @@ async def test_password_protection(client):
 
     unlock = await client.post("/api/notes/pwd-note/unlock", json={"password": "secret123"})
     assert unlock.status_code == 200
-    assert unlock.json()["access_token"]
+    unlock_data = unlock.json()
+    assert unlock_data["access_token"]
+    assert unlock_data["expires_at"]
+
+    unlocked = await client.get(
+        "/api/notes/pwd-note",
+        headers={"Authorization": f"Bearer {unlock_data['access_token']}"},
+    )
+    assert unlocked.status_code == 200
+
+    remove = await client.delete(
+        "/api/notes/pwd-note/password",
+        json={"password": "wrong"},
+    )
+    assert remove.status_code == 401
+
+    remove_ok = await client.delete(
+        "/api/notes/pwd-note/password",
+        json={"password": "secret123"},
+    )
+    assert remove_ok.status_code == 204
 
 
 @pytest.mark.asyncio
 async def test_read_only_mode(client):
-    create = await client.post("/api/notes", json={"custom_slug": "ro-note"})
-    token = create.json()["management_token"]
+    await client.post("/api/notes", json={"custom_slug": "ro-note"})
     await client.put(
         "/api/notes/ro-note/permissions",
         json={"is_read_only": True},
-        headers={"X-Management-Token": token},
     )
     get = await client.get("/api/notes/ro-note")
     assert get.json()["is_read_only"] is True
@@ -148,9 +163,8 @@ async def test_read_only_mode(client):
 
 @pytest.mark.asyncio
 async def test_delete_note(client):
-    create = await client.post("/api/notes", json={"custom_slug": "del-note"})
-    token = create.json()["management_token"]
-    res = await client.delete("/api/notes/del-note", headers={"X-Management-Token": token})
+    await client.post("/api/notes", json={"custom_slug": "del-note"})
+    res = await client.delete("/api/notes/del-note")
     assert res.status_code == 204
     get = await client.get("/api/notes/del-note")
     assert get.status_code == 404

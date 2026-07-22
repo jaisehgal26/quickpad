@@ -20,8 +20,6 @@ class NoteResponse(BaseModel):
     is_read_only: bool
     is_password_protected: bool
     expires_at: datetime | None
-    burn_after_reading: bool
-    burn_status: str
     created_at: datetime
     updated_at: datetime
     content: str | None = None
@@ -31,7 +29,6 @@ class NoteResponse(BaseModel):
 
 class NoteCreateResponse(BaseModel):
     note: NoteResponse
-    management_token: str
     url: str
 
 
@@ -49,6 +46,7 @@ class UnlockRequest(BaseModel):
 class UnlockResponse(BaseModel):
     access_token: str
     permission: str
+    expires_at: datetime
 
 
 class PasswordUpdate(BaseModel):
@@ -63,28 +61,9 @@ class ExpirationUpdate(BaseModel):
     expires_at: datetime | None
 
 
-class BurnAfterReadingUpdate(BaseModel):
-    enabled: bool
-
-
 class ReadonlyLinkResponse(BaseModel):
     url: str
     token: str
-
-
-class VersionResponse(BaseModel):
-    id: UUID
-    version_number: int
-    title: str
-    content: str
-    created_at: datetime
-    created_by_session: str | None
-
-    model_config = {"from_attributes": True}
-
-
-class VersionListResponse(BaseModel):
-    versions: list[VersionResponse]
 
 
 class ErrorResponse(BaseModel):

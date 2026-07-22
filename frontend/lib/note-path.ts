@@ -1,17 +1,13 @@
 export const RESERVED_SLUGS = new Set([
-  "about",
   "admin",
   "api",
-  "contact",
   "favicon.ico",
   "health",
   "login",
   "n",
   "new",
-  "privacy",
   "settings",
   "static",
-  "terms",
   "ws",
 ]);
 

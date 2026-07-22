@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { markdown } from "@codemirror/lang-markdown";
 import { yCollab } from "y-codemirror.next";
 import * as Y from "yjs";
 import type { NoteCollaboration } from "@/lib/collaboration";
@@ -12,14 +11,12 @@ import type { NoteCollaboration } from "@/lib/collaboration";
 interface CollaborativeEditorProps {
   collab: NoteCollaboration;
   readOnly?: boolean;
-  mono?: boolean;
   onChange?: (content: string) => void;
 }
 
 export function CollaborativeEditor({
   collab,
   readOnly,
-  mono = false,
   onChange,
 }: CollaborativeEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -47,7 +44,6 @@ export function CollaborativeEditor({
       doc: ytext.toString(),
       extensions: [
         history(),
-        markdown(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         placeholder("Start writing…"),
         yCollab(ytext, null, { undoManager }),
@@ -56,12 +52,12 @@ export function CollaborativeEditor({
         EditorState.readOnly.of(!!readOnly),
         updateListener,
         EditorView.theme({
-          "&": { height: "100%", fontSize: "16px", minHeight: "50vh" },
+          "&": { height: "100%", fontSize: "16px", minHeight: "0" },
           ".cm-scroller": {
-            fontFamily: mono
-              ? "var(--font-geist-mono), monospace"
-              : "var(--font-geist-sans), system-ui, sans-serif",
+            fontFamily: "var(--font-geist-sans), system-ui, sans-serif",
             lineHeight: "1.7",
+            overflow: "auto",
+            height: "100%",
           },
           ".cm-content": { padding: "8px 0" },
           "&.cm-focused": { outline: "none" },
@@ -76,12 +72,12 @@ export function CollaborativeEditor({
       collab.ydoc.off("update", updateHandler);
       view.destroy();
     };
-  }, [collab, readOnly, mono, onChange]);
+  }, [collab, readOnly, onChange]);
 
   return (
     <div
       ref={containerRef}
-      className="h-full min-h-[50vh] w-full"
+      className="h-full min-h-0 w-full flex-1"
       aria-label="Note editor"
     />
   );

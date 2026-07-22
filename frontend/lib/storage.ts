@@ -1,27 +1,59 @@
-const MGMT_PREFIX = "quickpad:mgmt:";
-const RECENT_KEY = "quickpad:recent";
 const SESSION_KEY = "quickpad:session";
 const ACCESS_PREFIX = "quickpad:access:";
+const UNLOCK_DURATION_MS = 60 * 60 * 1000;
 
-export function saveManagementToken(slug: string, token: string) {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(`${MGMT_PREFIX}${slug}`, token);
-  addRecentNote(slug);
+interface StoredAccessToken {
+  token: string;
+  expiresAt: number;
 }
 
-export function getManagementToken(slug: string): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(`${MGMT_PREFIX}${slug}`);
+function parseStoredAccess(raw: string): StoredAccessToken | null {
+  try {
+    const data = JSON.parse(raw) as StoredAccessToken;
+    if (typeof data.token !== "string" || typeof data.expiresAt !== "number") {
+      return null;
+    }
+    return data;
+  } catch {
+    return null;
+  }
 }
 
-export function saveAccessToken(slug: string, token: string) {
+export function saveAccessToken(slug: string, token: string, expiresAt?: string | number) {
   if (typeof window === "undefined") return;
-  sessionStorage.setItem(`${ACCESS_PREFIX}${slug}`, token);
+  const expires =
+    typeof expiresAt === "string"
+      ? new Date(expiresAt).getTime()
+      : typeof expiresAt === "number"
+        ? expiresAt
+        : Date.now() + UNLOCK_DURATION_MS;
+
+  const payload: StoredAccessToken = { token, expiresAt: expires };
+  sessionStorage.setItem(`${ACCESS_PREFIX}${slug}`, JSON.stringify(payload));
+}
+
+export function clearAccessToken(slug: string) {
+  if (typeof window === "undefined") return;
+  sessionStorage.removeItem(`${ACCESS_PREFIX}${slug}`);
 }
 
 export function getAccessToken(slug: string): string | null {
   if (typeof window === "undefined") return null;
-  return sessionStorage.getItem(`${ACCESS_PREFIX}${slug}`);
+  const raw = sessionStorage.getItem(`${ACCESS_PREFIX}${slug}`);
+  if (!raw) return null;
+
+  const stored = parseStoredAccess(raw);
+  if (!stored) {
+    sessionStorage.removeItem(`${ACCESS_PREFIX}${slug}`);
+    return null;
+  }
+
+  if (Date.now() >= stored.expiresAt) {
+    sessionStorage.removeItem(`${ACCESS_PREFIX}${slug}`);
+    return null;
+  }
+
+  return stored.token;
 }
 
 export function getOrCreateSessionId(): string {
@@ -34,18 +66,9 @@ export function getOrCreateSessionId(): string {
   return id;
 }
 
-export function addRecentNote(slug: string) {
+export function clearNoteStorage(slug: string) {
   if (typeof window === "undefined") return;
-  const raw = localStorage.getItem(RECENT_KEY);
-  const list: string[] = raw ? JSON.parse(raw) : [];
-  const next = [slug, ...list.filter((s) => s !== slug)].slice(0, 10);
-  localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-}
-
-export function getRecentNotes(): string[] {
-  if (typeof window === "undefined") return [];
-  const raw = localStorage.getItem(RECENT_KEY);
-  return raw ? JSON.parse(raw) : [];
+  sessionStorage.removeItem(`${ACCESS_PREFIX}${slug}`);
 }
 
 const DISPLAY_NAMES = [

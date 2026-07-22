@@ -120,7 +120,7 @@ export const defaultMetadata: Metadata = {
   category: "productivity",
 };
 
-export const indexableRoutes = ["/", "/about", "/contact", "/privacy", "/terms"] as const;
+export const indexableRoutes = ["/"] as const;
 
 export function websiteJsonLd() {
   return {
@@ -166,8 +166,6 @@ export function websiteJsonLd() {
           "Share notes with a link",
           "Password protection",
           "Read-only sharing",
-          "Markdown preview",
-          "Version history",
           "No account required",
         ],
       },

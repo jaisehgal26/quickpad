@@ -2,19 +2,15 @@ import re
 import secrets
 
 RESERVED_SLUGS = frozenset({
-    "about",
     "admin",
     "api",
-    "contact",
     "favicon.ico",
     "health",
-  "login",
-  "n",
-  "new",
-    "privacy",
+    "login",
+    "n",
+    "new",
     "settings",
     "static",
-    "terms",
     "ws",
 })
 

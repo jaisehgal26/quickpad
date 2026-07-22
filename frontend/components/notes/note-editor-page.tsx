@@ -2,31 +2,32 @@
 
 /* eslint-disable react-hooks/set-state-in-effect -- data fetch and collab lifecycle on mount */
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { NotepadShell } from "@/components/layout/notepad-shell";
 import { CollaborativeEditor } from "@/components/editor/collaborative-editor";
-import { MarkdownPreview } from "@/components/editor/markdown-preview";
 import { ShareDialog } from "@/components/notes/share-dialog";
 import { PasswordGate } from "@/components/notes/password-gate";
-import { VersionHistory } from "@/components/notes/version-history";
 import { NoteSettings } from "@/components/notes/note-settings";
+import { DeleteNoteDialog } from "@/components/notes/delete-note-dialog";
 import { NotepadHeader } from "@/components/notes/notepad-header";
 import { EditorFooter } from "@/components/notes/editor-footer";
-import { ViewModeTabs, type ViewMode } from "@/components/notes/view-mode-tabs";
 import {
   NoteCollaboration,
   type AwarenessUser,
+  type ConnectionState,
+  type SaveStatus,
 } from "@/lib/collaboration";
 import {
-  getManagementToken,
   getAccessToken,
+  clearAccessToken,
   getOrCreateSessionId,
   getDisplayName,
 } from "@/lib/storage";
 import { api, type Note, ApiError } from "@/lib/api";
 
 const COLORS = ["#3b82f6", "#14b8a6", "#8b5cf6", "#f59e0b", "#ef4444", "#06b6d4"];
+const UNLOCK_CHECK_MS = 30_000;
 
 export function NoteEditorPage({
   slug,
@@ -41,28 +42,49 @@ export function NoteEditorPage({
   const [needsPassword, setNeedsPassword] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>("raw");
   const [content, setContent] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [presence, setPresence] = useState<AwarenessUser[]>([]);
+  const [connectionState, setConnectionState] = useState<ConnectionState>("connecting");
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ state: "saved", savedAt: null });
+  const collabRef = useRef<NoteCollaboration | null>(null);
+
+  const lockNote = useCallback(() => {
+    clearAccessToken(slug);
+    collabRef.current?.destroy();
+    collabRef.current = null;
+    setCollab(null);
+    setNote(null);
+    setNeedsPassword(true);
+    setLoading(false);
+  }, [slug]);
 
   const loadNote = useCallback(async () => {
+    setLoading(true);
     try {
-      const mgmt = getManagementToken(slug);
       const access = getAccessToken(slug);
       const data = await api.getNote(slug, {
-        managementToken: mgmt ?? undefined,
         accessToken: access ?? undefined,
+        readonlyToken: readonlyToken && !access ? readonlyToken : undefined,
       });
       setNote(data);
       setReadOnly(data.is_read_only || !!readonlyToken);
       setContent(data.content ?? "");
+      setSaveStatus({
+        state: "saved",
+        savedAt: data.updated_at ? new Date(data.updated_at) : null,
+      });
+      setNeedsPassword(false);
     } catch (e) {
       if (e instanceof ApiError) {
-        if (e.status === 401) setNeedsPassword(true);
-        else if (e.status === 404 || e.status === 410) setUnavailable(true);
+        if (e.status === 401) {
+          clearAccessToken(slug);
+          setNeedsPassword(true);
+        } else if (e.status === 404 || e.status === 410) {
+          setUnavailable(true);
+        }
       }
     } finally {
       setLoading(false);
@@ -80,11 +102,13 @@ export function NoteEditorPage({
     const instance = new NoteCollaboration({
       slug,
       sessionId,
-      managementToken: getManagementToken(slug),
       accessToken: getAccessToken(slug),
-      readonlyToken,
+      readonlyToken: note.is_password_protected ? undefined : readonlyToken,
       onReadOnly: setReadOnly,
       onAwareness: setPresence,
+      onStateChange: setConnectionState,
+      onSaveStatusChange: setSaveStatus,
+      onAuthRequired: lockNote,
     });
     instance.connect();
     instance.sendAwareness({
@@ -93,12 +117,26 @@ export function NoteEditorPage({
       color: COLORS[sessionId.charCodeAt(0) % COLORS.length],
     });
     setCollab(instance);
+    collabRef.current = instance;
 
     return () => {
       instance.destroy();
+      collabRef.current = null;
       setCollab(null);
     };
-  }, [note, slug, needsPassword, unavailable, readonlyToken]);
+  }, [note, slug, needsPassword, unavailable, readonlyToken, lockNote]);
+
+  useEffect(() => {
+    if (!note?.is_password_protected || needsPassword) return;
+
+    const intervalId = window.setInterval(() => {
+      if (!getAccessToken(slug)) {
+        lockNote();
+      }
+    }, UNLOCK_CHECK_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, [note, slug, needsPassword, lockNote]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -106,9 +144,6 @@ export function NoteEditorPage({
         if (e.shiftKey && e.key === "s") {
           e.preventDefault();
           setShareOpen(true);
-        } else if (e.key === "h") {
-          e.preventDefault();
-          setHistoryOpen(true);
         } else if (e.key === ",") {
           e.preventDefault();
           setSettingsOpen(true);
@@ -121,8 +156,8 @@ export function NoteEditorPage({
 
   if (loading) {
     return (
-      <NotepadShell showSiteFooter={false}>
-        <div className="flex flex-1 items-center justify-center py-24">
+      <NotepadShell>
+        <div className="flex flex-1 items-center justify-center">
           <div className="h-8 w-8 animate-pulse rounded-full bg-neutral-200" />
         </div>
       </NotepadShell>
@@ -132,7 +167,7 @@ export function NoteEditorPage({
   if (unavailable) {
     return (
       <NotepadShell>
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-24 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center sm:py-24">
           <h1 className="text-xl font-medium">Note unavailable</h1>
           <p className="text-neutral-500">
             This note may have expired, been deleted, or does not exist.
@@ -148,59 +183,78 @@ export function NoteEditorPage({
   if (needsPassword) {
     return (
       <NotepadShell>
-        <PasswordGate slug={slug} />
+        <PasswordGate slug={slug} onUnlocked={() => void loadNote()} />
       </NotepadShell>
     );
   }
 
   if (!note || !collab) {
     return (
-      <NotepadShell showSiteFooter={false}>
-        <div className="flex flex-1 items-center justify-center py-24">
+      <NotepadShell>
+        <div className="flex flex-1 items-center justify-center">
           <div className="h-8 w-8 animate-pulse rounded-full bg-neutral-200" />
         </div>
       </NotepadShell>
     );
   }
 
-  const showEditor = viewMode === "raw" || viewMode === "code";
+  const toggleReadOnly = async () => {
+    if (!note) return;
+
+    try {
+      const updated = await api.updatePermissions(
+        slug,
+        !note.is_read_only,
+        getAccessToken(slug) ?? undefined,
+      );
+      setNote(updated);
+      setReadOnly(updated.is_read_only || !!readonlyToken);
+    } catch {
+      // Keep current state if the toggle fails.
+    }
+  };
 
   return (
     <NotepadShell>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <NotepadHeader
         note={note}
+        content={content}
         presence={presence}
-        onHistory={() => setHistoryOpen(true)}
+        connectionState={connectionState}
+        saveStatus={saveStatus}
         onSettings={() => setSettingsOpen(true)}
         onShare={() => setShareOpen(true)}
+        onDelete={() => setDeleteOpen(true)}
+        onToggleReadOnly={() => void toggleReadOnly()}
       />
 
-      <div className="relative flex flex-1 flex-col">
-        <div className="flex-1 px-4 py-2">
-          {showEditor ? (
-            <CollaborativeEditor
-              collab={collab}
-              readOnly={readOnly}
-              onChange={setContent}
-              mono={viewMode === "code"}
-            />
-          ) : (
-            <div className="min-h-[50vh]">
-              <MarkdownPreview content={content} />
-            </div>
-          )}
-        </div>
-
-        <div className="flex justify-end px-4 pb-3">
-          <ViewModeTabs mode={viewMode} onChange={setViewMode} />
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-2 sm:px-6 sm:py-3">
+          <CollaborativeEditor
+            collab={collab}
+            readOnly={readOnly}
+            onChange={setContent}
+          />
         </div>
       </div>
 
-      <EditorFooter note={note} content={content} />
+      <EditorFooter
+        content={content}
+        connectionState={connectionState}
+        saveStatus={saveStatus}
+      />
+      </div>
 
       <ShareDialog note={note} open={shareOpen} onClose={() => setShareOpen(false)} />
-      <VersionHistory slug={slug} open={historyOpen} onClose={() => setHistoryOpen(false)} />
-      <NoteSettings note={note} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <DeleteNoteDialog note={note} open={deleteOpen} onClose={() => setDeleteOpen(false)} />
+      <NoteSettings
+        note={note}
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onPasswordRequired={lockNote}
+        onPasswordRemoved={() => void loadNote()}
+      />
     </NotepadShell>
   );
 }

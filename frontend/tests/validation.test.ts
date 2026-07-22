@@ -15,8 +15,8 @@ describe("validateCustomSlug", () => {
   });
 
   it("rejects reserved slugs", () => {
-    expect(validateCustomSlug("about")).toBe("This URL is reserved");
-    expect(validateCustomSlug("privacy")).toBe("This URL is reserved");
+    expect(validateCustomSlug("api")).toBe("This URL is reserved");
+    expect(validateCustomSlug("admin")).toBe("This URL is reserved");
   });
 
   it("rejects invalid characters", () => {

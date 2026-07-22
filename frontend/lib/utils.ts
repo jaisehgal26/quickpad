@@ -16,3 +16,49 @@ export function formatRelativeTime(date: string | Date): string {
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
 }
+
+export function formatSavedAt(date: Date): string {
+  return date.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function ordinalDay(day: number): string {
+  if (day >= 11 && day <= 13) return `${day}th`;
+  switch (day % 10) {
+    case 1:
+      return `${day}st`;
+    case 2:
+      return `${day}nd`;
+    case 3:
+      return `${day}rd`;
+    default:
+      return `${day}th`;
+  }
+}
+
+export function formatLastActionShort(date: Date): string {
+  const time = date.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return `Saved ${time}`;
+}
+
+export function formatLastActionAt(date: Date): string {
+  const day = ordinalDay(date.getDate());
+  const month = date.toLocaleString(undefined, { month: "short" });
+  const year = date.getFullYear();
+  const time = date
+    .toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    })
+    .replace(/\s/g, "")
+    .toLowerCase();
+
+  return `Last action at: ${day} ${month} ${year}, ${time}`;
+}
