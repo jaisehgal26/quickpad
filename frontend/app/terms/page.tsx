@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
 import { StaticPage, Section } from "@/components/layout/static-page";
+import { createPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = createPageMetadata({
   title: "Terms of Service — QuickPad",
-  description: "Terms and conditions for using QuickPad.",
-};
+  description: "Terms and conditions for using QuickPad collaborative notepad.",
+  path: "/terms",
+});
 
 export default function TermsPage() {
   return (

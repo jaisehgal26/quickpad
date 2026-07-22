@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
 import { StaticPage, Section } from "@/components/layout/static-page";
+import { createPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Contact Us — QuickPad",
-  description: "Get in touch with the QuickPad team.",
-};
+export const metadata = createPageMetadata({
+  title: "Contact QuickPad — Get in Touch",
+  description: "Contact the QuickPad team for feedback, bug reports, or feature requests.",
+  path: "/contact",
+});
 
 export default function ContactPage() {
   return (

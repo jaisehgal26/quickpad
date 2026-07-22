@@ -1,11 +1,14 @@
-import type { Metadata } from "next";
-import Link from "next/link";
 import { StaticPage, Section } from "@/components/layout/static-page";
+import { createPageMetadata } from "@/lib/seo";
+import Link from "next/link";
 
-export const metadata: Metadata = {
-  title: "About Us — QuickPad",
-  description: "Learn about QuickPad — a simple, private collaborative notepad.",
-};
+export const metadata = createPageMetadata({
+  title: "About QuickPad — Free Collaborative Online Notepad",
+  description:
+    "Learn about QuickPad — a fast, private collaborative notepad for real-time writing and sharing with a link.",
+  path: "/about",
+  keywords: ["about quickpad", "collaborative notepad app"],
+});
 
 export default function AboutPage() {
   return (

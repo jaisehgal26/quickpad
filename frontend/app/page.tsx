@@ -1,7 +1,16 @@
 import { NotepadShell } from "@/components/layout/notepad-shell";
 import { CreateNoteForm } from "@/components/notes/create-note-form";
 import { RecentNotes } from "@/components/notes/recent-notes-loader";
+import { createPageMetadata } from "@/lib/seo";
 import Link from "next/link";
+
+export const metadata = createPageMetadata({
+  title: "QuickPad — Free Collaborative Online Notepad",
+  description:
+    "Create and share notes instantly. Real-time collaboration, password protection, and no account required.",
+  path: "/",
+  keywords: ["free online notepad", "collaborative writing tool"],
+});
 
 export default function HomePage() {
   return (

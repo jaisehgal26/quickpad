@@ -4,6 +4,7 @@
 NEXT_PUBLIC_API_URL=https://YOUR-RENDER-SERVICE.onrender.com
 NEXT_PUBLIC_WS_URL=wss://YOUR-RENDER-SERVICE.onrender.com
 NEXT_PUBLIC_APP_URL=https://quickpad.jaisehgal.com
+NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION=
 
 # Vercel project settings:
 # - Root Directory: frontend

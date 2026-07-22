@@ -1,10 +1,12 @@
-import type { Metadata } from "next";
 import { StaticPage, Section } from "@/components/layout/static-page";
+import { createPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = createPageMetadata({
   title: "Privacy Policy — QuickPad",
-  description: "How QuickPad handles your data and protects your privacy.",
-};
+  description:
+    "How QuickPad handles your data, protects your privacy, and keeps your notes secure.",
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (
