@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
         """Support Neon/Heroku-style postgres:// URLs with async SQLAlchemy."""
+        value = value.strip().strip('"').strip("'")
         if value.startswith("postgres://"):
             value = value.replace("postgres://", "postgresql+asyncpg://", 1)
         elif value.startswith("postgresql://") and "+asyncpg" not in value:
@@ -46,6 +47,22 @@ class Settings(BaseSettings):
             if key not in _ASYNCPG_STRIP_QUERY_PARAMS
         ]
         return urlunparse(parsed._replace(query=urlencode(query)))
+
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def validate_database_url(cls, value: str) -> str:
+        host = urlparse(value).hostname
+        if not host:
+            raise ValueError("DATABASE_URL is missing a hostname. Check for quotes or typos.")
+
+        placeholder_hosts = ("ep-xxx-pooler.region.aws.neon.tech",)
+        if host in placeholder_hosts or "ep-xxx" in host:
+            raise ValueError(
+                "DATABASE_URL still uses the example placeholder hostname. "
+                "Copy the pooled connection string from the Neon console."
+            )
+
+        return value
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -1,6 +1,8 @@
 # Neon production (quickpad project)
-# Copy pooled connection string from Neon console → Connection Details → Pooled
-DATABASE_URL=postgresql://USER:PASSWORD@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require
+# 1. Open https://console.neon.tech → quickpad → Connection Details
+# 2. Select "Pooled connection" (hostname ends with -pooler....neon.tech)
+# 3. Paste the full string below — do NOT use quotes around the value on Render
+DATABASE_URL=postgresql://neondb_owner:YOUR_PASSWORD@ep-mute-poetry-aurlspno-pooler.c-10.us-east-1.aws.neon.tech/neondb?sslmode=require
 
 # Render production
 APP_ENV=production
