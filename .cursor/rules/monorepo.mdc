@@ -13,7 +13,7 @@ FastAPI backend + Next.js frontend monorepo.
 |------|---------|
 | `backend/` | FastAPI backend |
 | `frontend/` | Next.js frontend (App Router) |
-| `docs/` | Architecture and SDLC handoffs |
+| `docs/` | Project documentation (see `docs/README.md`) |
 | `.cursor/agents/` | SDLC pipeline agents |
 | `.cursor/rules/` | Coding standards |
 
@@ -27,3 +27,9 @@ FastAPI backend + Next.js frontend monorepo.
 - API tests: `pytest` from `backend/`
 - Web: npm scripts from `frontend/`
 - Read `docs/architecture.md` before structural changes
+
+## Documentation
+
+All project docs are in `docs/`. Update them alongside code changes — see `.cursor/rules/documentation.mdc` for the maintenance checklist.
+
+Key docs: `docs/architecture.md`, `docs/database.md`, `docs/backend.md`, `docs/frontend.md`, `docs/api.md`, `docs/services.md`

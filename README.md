@@ -4,6 +4,8 @@
 
 A fast, private collaborative notepad with no account required. Create notes instantly, collaborate in real time via Yjs, and control access with optional passwords and read-only links.
 
+**Live:** https://quickpad.jaisehgal.com
+
 ## Features
 
 - Instant note creation (random or custom URLs)
@@ -12,15 +14,17 @@ A fast, private collaborative notepad with no account required. Create notes ins
 - Password protection with 1-hour unlock sessions
 - Read-only mode (backend-enforced)
 - Offline editing with IndexedDB recovery
-- Expiration (optional)
+- Copy all / export as `.txt`
+- Create-on-404 for missing note URLs
+- Optional expiration with cleanup worker
 - Docker Compose for local development
 
 ## Architecture
 
 ```
-frontend/     Next.js App Router, TypeScript, Tailwind, shadcn-style UI
+frontend/     Next.js App Router, TypeScript, Tailwind, CodeMirror 6, Yjs
 backend/      FastAPI, SQLAlchemy 2, Alembic, y-py
-PostgreSQL    Notes, versions, Yjs updates
+PostgreSQL    Notes, Yjs updates, access sessions
 Redis         WebSocket pub/sub, rate limiting
 ```
 
@@ -32,99 +36,43 @@ Redis         WebSocket pub/sub, rate limiting
 | Password protected | Anyone who knows the password (1-hour unlock session) |
 | Read-only link | View only via `?view=readonly&token=...` |
 
-WebSocket connections authenticate via first-message auth payload.
-
 ## Quick start (Docker)
 
 ```bash
 docker compose up --build
+cd frontend && npm install && npm run dev
 ```
 
 - Frontend: http://localhost:3000
 - Backend: http://localhost:8000
 - API health: http://localhost:8000/api/health
 
-## Local development
+## Documentation
 
-### Prerequisites
-
-- Node.js 20+
-- Python 3.11+
-- PostgreSQL 16
-- Redis 7
-
-### Backend
-
-```bash
-cd backend
-python -m venv .venv
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
-
-pip install -r requirements.txt
-cp .env.example .env
-alembic upgrade head
-uvicorn app.main:app --reload
-```
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-cp .env.example .env.local
-npm run dev
-```
+| Doc | Description |
+|-----|-------------|
+| [docs/README.md](docs/README.md) | Documentation index |
+| [docs/architecture.md](docs/architecture.md) | System overview and data flow |
+| [docs/database.md](docs/database.md) | PostgreSQL schema and migrations |
+| [docs/backend.md](docs/backend.md) | FastAPI backend guide |
+| [docs/frontend.md](docs/frontend.md) | Next.js frontend guide |
+| [docs/api.md](docs/api.md) | REST and WebSocket API reference |
+| [docs/services.md](docs/services.md) | Postgres, Redis, Vercel, Render, Neon, Upstash |
+| [docs/deployment.md](docs/deployment.md) | Production deployment guide |
 
 ## Testing
 
 ```bash
-# Backend
-cd backend && pytest
-
-# Frontend unit
-cd frontend && npm test
-
-# E2E (starts backend + frontend)
-cd frontend && npm run test:e2e
+cd backend && pytest                    # API tests
+cd frontend && npm test                   # Unit tests
+cd frontend && npm run test:e2e           # E2E (starts backend + frontend)
 ```
 
-## Environment variables
+## Deployment
 
-See `backend/.env.example` and `frontend/.env.example`.
+Free-tier split: Vercel (frontend) + Render (API) + Neon (Postgres) + Upstash (Redis).
 
-## Deployment (Vercel + Render + Neon + Upstash)
-
-Free-tier split deployment: frontend on Vercel at **https://quickpad.jaisehgal.com**, API on Render, Postgres on Neon, Redis on Upstash.
-
-See **[docs/deployment.md](docs/deployment.md)** for step-by-step setup, env vars, and troubleshooting.
-
-Quick reference:
-
-| Service | Env vars |
-|---------|----------|
-| Render (backend) | `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `CORS_ORIGINS=https://quickpad.jaisehgal.com`, `FRONTEND_URL=https://quickpad.jaisehgal.com` |
-| Vercel (frontend) | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `NEXT_PUBLIC_APP_URL=https://quickpad.jaisehgal.com` |
-
-Use `render.yaml` for one-click Render setup. Set Vercel **Root Directory** to `frontend`.
-
-## Yjs synchronization
-
-- One Yjs document per note (`content` text field)
-- Incremental updates stored in `yjs_updates` table
-- Periodic compaction to `content_snapshot`
-- Redis pub/sub broadcasts updates across backend instances
-
-## Cleanup worker
-
-```bash
-cd backend
-python -m app.scripts.cleanup
-```
-
-Run as a cron job in production for expired notes and stale sessions.
+See [docs/deployment.md](docs/deployment.md) for step-by-step setup.
 
 ## License
 

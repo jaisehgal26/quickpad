@@ -1,0 +1,53 @@
+---
+description: Keep project documentation in sync with code changes
+alwaysApply: true
+---
+
+# Documentation Maintenance
+
+QuickPad documentation lives in `docs/`. **Update docs in the same commit/PR as the code change** — never leave docs stale.
+
+## Documentation map
+
+| Change type | Update these docs |
+|-------------|-------------------|
+| New/removed API endpoint | `docs/api.md`, `frontend/lib/api.ts` |
+| Auth or access model change | `docs/architecture.md`, `docs/api.md`, `docs/backend.md` |
+| New/removed/changed DB table or column | `docs/database.md`, new Alembic migration |
+| New/removed backend service | `docs/backend.md`, `docs/architecture.md` |
+| New/removed frontend route or component | `docs/frontend.md` |
+| New/removed env variable | `backend/.env.example`, `frontend/.env.example`, `docs/services.md` |
+| External service config change | `docs/services.md`, `docs/deployment.md` |
+| WebSocket protocol change | `docs/api.md`, `docs/backend.md`, `frontend/lib/collaboration.ts` |
+| Slug rules or reserved words | `docs/backend.md`, `backend/app/utils/slug.py`, `frontend/lib/note-path.ts` |
+| Deploy process change | `docs/deployment.md`, `docs/DEPLOY-QUICKSTART.md`, `render.yaml` |
+
+## Checklist before finishing any feature
+
+1. Did you add/remove/change an API route? → Update `docs/api.md`
+2. Did you add/remove/change a DB table or column? → Update `docs/database.md` + create Alembic migration
+3. Did you add/remove/change a frontend route or major component? → Update `docs/frontend.md`
+4. Did you change auth, security, or access logic? → Update `docs/architecture.md` + `docs/api.md`
+5. Did you add/remove an env variable? → Update `.env.example` files + `docs/services.md`
+6. Did you change how external services connect? → Update `docs/services.md` + `docs/deployment.md`
+
+## Migration documentation
+
+When creating an Alembic migration:
+
+1. Add the migration file to `backend/alembic/versions/`
+2. Add a row to the migrations table in `docs/database.md`
+3. Update the table/column definitions in `docs/database.md` if schema changed
+4. Update `docs/database.md` current migration head
+
+## What NOT to update
+
+- `docs/handoffs/` — historical SDLC artifacts; do not modify unless running the SDLC pipeline
+- `frontend/README.md` — default create-next-app readme; not the project docs
+
+## Writing style
+
+- Factual and current — describe what the code does now, not what it used to do
+- Include file paths so developers can navigate to source
+- Tables for schemas, endpoints, env vars, and component lists
+- No aspirational features — only document implemented behavior

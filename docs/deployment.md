@@ -1,64 +1,62 @@
-# QuickPad — Split deployment (Vercel + Render + Neon + Upstash)
+# QuickPad — Split Deployment
 
-Production frontend: **https://quickpad.jaisehgal.com** (Vercel custom domain)
+Production frontend: **https://quickpad.jaisehgal.com**
 
 | Part | Platform | Notes |
 |------|----------|-------|
-| Frontend | [Vercel](https://vercel.com) | `quickpad.jaisehgal.com` — always on |
+| Frontend | [Vercel](https://vercel.com) | Always on |
 | Backend | [Render](https://render.com) | Free tier sleeps after ~15 min idle |
-| Postgres | [Neon](https://neon.tech) | Wakes on connect |
+| Postgres | [Neon](https://neon.tech) | Scale-to-zero |
 | Redis | [Upstash](https://upstash.com) | Serverless, TLS |
 
-> **WebSocket caveat:** Render's free tier spins down when idle. The first visitor after sleep waits ~30–60s for cold start; real-time collaboration may disconnect until the API is awake.
+> **WebSocket caveat:** Render free tier spins down when idle. First visitor after sleep waits ~30–60s for cold start.
+
+See [services.md](./services.md) for detailed service configuration.
+
+---
 
 ## 1. Neon (Postgres)
 
 1. Create a project at [console.neon.tech](https://console.neon.tech).
-2. Copy the **connection string** (pooled recommended for serverless).
-3. Neon may give `postgres://...` — the backend normalizes this to `postgresql+asyncpg://` automatically.
-4. Ensure SSL is enabled (Neon requires it; append `?sslmode=require` if not present).
+2. Copy the **pooled** connection string (hostname ends with `-pooler`).
+3. Append `?sslmode=require` if not present.
+4. Backend auto-converts `postgres://` → `postgresql+asyncpg://`.
 
-**Example:**
-```
-postgresql://user:pass@ep-xxx.us-east-2.aws.neon.tech/neondb?sslmode=require
-```
+**Current tables:** `notes`, `yjs_updates`, `note_access_sessions`, `alembic_version`
+
+---
 
 ## 2. Upstash (Redis)
 
 1. Create a Redis database at [console.upstash.com](https://console.upstash.com).
 2. Copy the **TLS** URL (`rediss://...`).
 
-**Example:**
-```
-rediss://default:token@xxx.upstash.io:6379
-```
+---
 
 ## 3. Render (Backend API)
 
 ### Option A — Blueprint (`render.yaml`)
 
-1. Push this repo to GitHub.
-2. In Render: **New → Blueprint** → connect the repo.
-3. `CORS_ORIGINS` and `FRONTEND_URL` default to `https://quickpad.jaisehgal.com` in `render.yaml`.
+1. Push repo to GitHub.
+2. Render: **New → Blueprint** → connect repo.
+3. Fill in `DATABASE_URL` and `REDIS_URL` when prompted.
 
-### Option B — Manual web service
+### Option B — Manual
 
 | Setting | Value |
 |---------|-------|
 | Root Directory | `backend` |
-| Runtime | Python 3 |
 | Build Command | `pip install -r requirements.txt` |
 | Start Command | `bash scripts/start.sh` |
 | Health Check Path | `/api/health` |
 
-### Environment variables (Render)
+### Environment variables
 
 ```env
 APP_ENV=production
-DATABASE_URL=<Neon connection string>
+DATABASE_URL=<Neon pooled URL>
 REDIS_URL=<Upstash rediss:// URL>
 JWT_SECRET=<random 64-char secret>
-MANAGEMENT_TOKEN_PEPPER=<random 64-char secret>
 CORS_ORIGINS=https://quickpad.jaisehgal.com
 FRONTEND_URL=https://quickpad.jaisehgal.com
 ```
@@ -68,25 +66,15 @@ Generate secrets:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-After deploy, note your API URL: `https://quickpad-api.onrender.com` (or your chosen Render service name).
+Migrations run automatically on deploy via `scripts/start.sh`.
+
+---
 
 ## 4. Vercel (Frontend)
 
-1. Import the repo at [vercel.com/new](https://vercel.com/new).
-2. Set **Root Directory** to `frontend`.
-3. Framework preset: **Next.js** (auto-detected).
-
-### Custom domain (`quickpad.jaisehgal.com`)
-
-1. In the Vercel project: **Settings → Domains → Add**.
-2. Enter `quickpad.jaisehgal.com`.
-3. At your DNS provider (for `jaisehgal.com`), add the record Vercel shows — typically:
-   - **Type:** `CNAME`
-   - **Name:** `quickpad`
-   - **Value:** `cname.vercel-dns.com`
-4. Wait for DNS propagation and Vercel's SSL certificate to issue (usually a few minutes).
-
-### Environment variables (Vercel)
+1. Import repo at [vercel.com/new](https://vercel.com/new).
+2. **Root Directory:** `frontend`
+3. Add environment variables:
 
 ```env
 NEXT_PUBLIC_API_URL=https://quickpad-api.onrender.com
@@ -94,76 +82,60 @@ NEXT_PUBLIC_WS_URL=wss://quickpad-api.onrender.com
 NEXT_PUBLIC_APP_URL=https://quickpad.jaisehgal.com
 ```
 
-> Use `wss://` (not `ws://`) for production WebSockets.  
-> `NEXT_PUBLIC_APP_URL` must match your custom domain — share links and redirects use this value.
+4. **Custom domain:** Settings → Domains → Add `quickpad.jaisehgal.com`
+5. DNS: CNAME `quickpad` → `cname.vercel-dns.com`
 
-5. Deploy after env vars and domain are configured.
+Preview deployments (`*.vercel.app`) work without extra CORS config.
 
-### Vercel preview deployments
+---
 
-The backend allows `https://*.vercel.app` origins in production, so preview URLs still work without adding them to `CORS_ORIGINS`.
+## 5. Verify
 
-## 5. Run migrations
+- [ ] `https://quickpad.jaisehgal.com` loads
+- [ ] Create a note → URL is `https://quickpad.jaisehgal.com/your-slug`
+- [ ] `https://quickpad-api.onrender.com/api/health` → `{"status":"ok"}`
+- [ ] Open note in two tabs — collaboration syncs
+- [ ] Share link uses correct domain
 
-Migrations run automatically on every Render deploy via `backend/scripts/start.sh` (`alembic upgrade head` before uvicorn).
+---
 
-To run manually:
-```bash
-cd backend
-export DATABASE_URL="postgresql+asyncpg://..."
-alembic upgrade head
-```
+## 6. Cleanup cron (optional)
 
-## 6. Verify
-
-1. Open `https://quickpad.jaisehgal.com`
-2. Create a note
-3. Check `https://quickpad-api.onrender.com/api/health` → `{"status":"ok"}`
-4. Open the note in two tabs — collaboration should sync when the API is awake
-5. Copy a share link — it should use `https://quickpad.jaisehgal.com/your-slug`
-
-## 7. Optional: cleanup cron
-
-Expired notes and burn-after-reading cleanup is not automatic on Render free tier. Options:
-
-- Run locally on a schedule pointing at production `DATABASE_URL`
-- Use [cron-job.org](https://cron-job.org) to hit a protected endpoint (not implemented yet)
-- Upgrade Render or add a separate cron worker
+Expired notes are not auto-deleted by the API. Schedule externally:
 
 ```bash
 cd backend
 python -m app.scripts.cleanup
 ```
 
-## Environment reference
+Options: cron-job.org, local cron with production `DATABASE_URL`, or Render cron worker.
 
-### Backend (`backend/.env.example`)
-
-See `backend/.env.example` for all variables. Production differs mainly in:
-
-- `APP_ENV=production`
-- `DATABASE_URL` — Neon pooled URL
-- `REDIS_URL` — Upstash `rediss://` URL
-- `CORS_ORIGINS` / `FRONTEND_URL` — `https://quickpad.jaisehgal.com`
-
-### Frontend (`frontend/.env.example`)
-
-- `NEXT_PUBLIC_API_URL` — Render HTTPS URL
-- `NEXT_PUBLIC_WS_URL` — same host with `wss://`
-- `NEXT_PUBLIC_APP_URL` — `https://quickpad.jaisehgal.com` (share links)
+---
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|
-| API 502 / slow first load | Render cold start — wait or upgrade plan |
-| WebSocket fails | Ensure `NEXT_PUBLIC_WS_URL` uses `wss://` and API is awake |
-| CORS errors | Set `CORS_ORIGINS` to `https://quickpad.jaisehgal.com` (no trailing slash) |
-| Share links wrong host | Set `NEXT_PUBLIC_APP_URL=https://quickpad.jaisehgal.com` on Vercel |
-| DB connection fails | Use Neon pooled URL; check `sslmode=require` |
-| Redis connection fails | Use Upstash TLS URL (`rediss://`) |
-| Custom domain not working | Confirm CNAME points to Vercel; check SSL status in Vercel Domains |
+| API 502 / slow first load | Render cold start — wait or upgrade |
+| WebSocket fails | Use `wss://`; ensure API is awake |
+| CORS errors | `CORS_ORIGINS=https://quickpad.jaisehgal.com` (no trailing slash) |
+| Share links wrong host | `NEXT_PUBLIC_APP_URL=https://quickpad.jaisehgal.com` on Vercel |
+| DB connection fails | Neon pooled URL with `sslmode=require` |
+| Redis fails | Upstash TLS URL (`rediss://`) |
+
+---
+
+## Env file references
+
+- Frontend: `frontend/.env.example`, `docs/vercel-env.example`
+- Backend: `backend/.env.example`, `docs/render-env.example`
+- Full service details: [services.md](./services.md)
 
 ## Local development
 
-Unchanged — use Docker Compose or local Postgres/Redis. See [README](../README.md).
+```bash
+docker compose up --build          # backend + Postgres + Redis
+cd frontend && npm run dev         # frontend on :3000
+```
+
+See [README](../README.md) for full local setup.

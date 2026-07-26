@@ -2,6 +2,8 @@
 
 FastAPI REST + WebSocket API.
 
+See [docs/backend.md](../docs/backend.md) for full documentation.
+
 ## Setup (Docker recommended)
 
 ```bash
@@ -27,9 +29,7 @@ uvicorn app.main:app --reload
 pytest
 ```
 
-Requires `quickpad_test` database or Docker Compose.
-
-## Cleanup
+## Cleanup worker
 
 ```bash
 python -m app.scripts.cleanup
