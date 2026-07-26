@@ -2,6 +2,15 @@
 
 Privacy-focused collaborative notes — no account required.
 
+## Guides
+
+| Document | Description |
+|----------|-------------|
+| [project-guide.md](./project-guide.md) | **Complete project reference** — frontend, backend, DB, Redis, WebSockets, deployment |
+| [architecture.md](./architecture.md) | High-level architecture overview |
+| [deployment.md](./deployment.md) | Production deployment (Vercel + Render + Neon + Upstash) |
+| [DEPLOY-QUICKSTART.md](./DEPLOY-QUICKSTART.md) | Short deploy checklist |
+
 ## Repo layout
 
 ```
