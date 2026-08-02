@@ -17,6 +17,7 @@ export interface SaveStatus {
 export interface CollabOptions {
   slug: string;
   sessionId: string;
+  connectionId?: string;
   accessToken?: string | null;
   readonlyToken?: string | null;
   onStateChange?: (state: ConnectionState) => void;
@@ -36,6 +37,7 @@ export interface AwarenessUser {
 export class NoteCollaboration {
   readonly ydoc = new Y.Doc();
   readonly ytext: Y.Text;
+  readonly connectionId: string;
   private ws: WebSocket | null = null;
   private persistence: IndexeddbPersistence | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -48,6 +50,7 @@ export class NoteCollaboration {
 
   constructor(options: CollabOptions) {
     this.options = options;
+    this.connectionId = options.connectionId ?? crypto.randomUUID();
     this.ytext = this.ydoc.getText("content");
     if (typeof window !== "undefined") {
       this.persistence = new IndexeddbPersistence(`quickpad-${options.slug}`, this.ydoc);
@@ -66,6 +69,7 @@ export class NoteCollaboration {
         JSON.stringify({
           type: "auth",
           sessionId: this.options.sessionId,
+          connectionId: this.connectionId,
           accessToken: this.options.accessToken,
           readonlyToken: this.options.readonlyToken,
         }),

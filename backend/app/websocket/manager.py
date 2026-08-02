@@ -136,12 +136,12 @@ async def authenticate_ws(
 
 
 async def handle_websocket(websocket: WebSocket, slug: str) -> None:
-    session_id = ""
+    connection_id = ""
     try:
         await websocket.accept()
         raw = await websocket.receive_text()
         auth_data = parse_auth_message(raw)
-        session_id = auth_data.get("sessionId", "unknown")
+        connection_id = auth_data.get("connectionId") or auth_data.get("sessionId", "unknown")
 
         async with async_session_factory() as db:
             note_service = NoteService(db)
@@ -174,7 +174,7 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
                 await websocket.send_json({"type": MessageType.ERROR, "message": "Authentication required"})
                 await websocket.close()
                 return
-            access.session_id = session_id
+            access.session_id = auth_data.get("sessionId")
 
             collab = CollaborationService(db)
             state = await collab.get_document_state(note)
@@ -200,7 +200,7 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
 
         if slug not in manager.local_connections:
             manager.local_connections[slug] = {}
-        manager.local_connections[slug][session_id] = websocket
+        manager.local_connections[slug][connection_id] = websocket
 
         while True:
             message = await websocket.receive()
@@ -218,8 +218,8 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
                         continue
 
                     relay = b"\x02" + update
-                    await manager.broadcast_local(slug, relay, exclude=session_id)
-                    meta = json.dumps({"origin": session_id}).encode()
+                    await manager.broadcast_local(slug, relay, exclude=connection_id)
+                    meta = json.dumps({"origin": connection_id}).encode()
                     await manager.publish_redis(slug, meta + b"\x00" + relay)
                     asyncio.create_task(_persist_yjs_update(slug, update))
 
@@ -227,12 +227,12 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
                 text_data = json.loads(message["text"])
                 if text_data.get("type") == MessageType.AWARENESS:
                     relay = json.dumps(text_data).encode()
-                    await manager.broadcast_local(slug, b"\x03" + relay, exclude=session_id)
-                    meta = json.dumps({"origin": session_id}).encode()
+                    await manager.broadcast_local(slug, b"\x03" + relay, exclude=connection_id)
+                    meta = json.dumps({"origin": connection_id}).encode()
                     await manager.publish_redis(slug, meta + b"\x00" + b"\x03" + relay)
 
     except WebSocketDisconnect:
         pass
     finally:
-        if session_id:
-            manager.disconnect(slug, session_id)
+        if connection_id:
+            manager.disconnect(slug, connection_id)

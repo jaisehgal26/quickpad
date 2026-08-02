@@ -131,9 +131,9 @@ export function NoteEditorPage({
     });
     instance.connect();
     instance.sendAwareness({
-      id: sessionId,
+      id: instance.connectionId,
       name: getDisplayName(),
-      color: COLORS[sessionId.charCodeAt(0) % COLORS.length],
+      color: COLORS[instance.connectionId.charCodeAt(0) % COLORS.length],
     });
     setCollab(instance);
     collabRef.current = instance;

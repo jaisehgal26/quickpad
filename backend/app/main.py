@@ -30,6 +30,8 @@ if settings.is_production:
     cors_kwargs["allow_origin_regex"] = r"https://.*\.vercel\.app"
 else:
     cors_kwargs["allow_origins"] = settings.cors_origin_list
+    # Next.js may use 3001+ when 3000 is already taken
+    cors_kwargs["allow_origin_regex"] = r"http://localhost:\d+"
 
 app.add_middleware(CORSMiddleware, **cors_kwargs)
 
