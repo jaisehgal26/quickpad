@@ -35,6 +35,7 @@ from app.services.note_service import (
     SlugConflictError,
     SlugValidationError,
 )
+from app.websocket.manager import manager
 
 router = APIRouter(prefix="/api/notes", tags=["notes"])
 
@@ -116,6 +117,7 @@ async def delete_note(
 ):
     note, _ = resolved
     await note_service.delete_note(note)
+    await manager.notify_note_deleted(note.slug)
 
 
 @router.post("/{slug}/unlock", response_model=UnlockResponse)

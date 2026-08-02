@@ -25,7 +25,7 @@ export interface CollabOptions {
   onAwareness?: (users: AwarenessUser[]) => void;
   onReadOnly?: (readOnly: boolean) => void;
   onAuthRequired?: () => void;
-  onNoteUnavailable?: () => void;
+  onNoteUnavailable?: (reason?: "deleted") => void;
 }
 
 export interface AwarenessUser {
@@ -88,6 +88,9 @@ export class NoteCollaboration {
           }
         } else if (data.type === "awareness") {
           this.handleAwareness(data);
+        } else if (data.type === "note_deleted") {
+          this.stopReconnecting();
+          this.options.onNoteUnavailable?.("deleted");
         } else if (data.type === "error") {
           if (data.message === "Authentication required") {
             this.stopReconnecting();

@@ -15,6 +15,8 @@ from app.services.collaboration_service import CollaborationService
 from app.services.note_service import NoteNotFoundError, NoteService, NoteUnavailableError
 from app.websocket.protocol import MessageType, parse_auth_message
 
+_CONTROL_PREFIX = b"\x04"
+
 
 class ConnectionManager:
     def __init__(self) -> None:
@@ -43,6 +45,37 @@ class ConnectionManager:
                 await ws.send_bytes(data)
             except Exception:
                 self.disconnect(slug, sid)
+
+    async def broadcast_text_local(
+        self, slug: str, text: str, exclude: str | None = None
+    ) -> None:
+        connections = self.local_connections.get(slug, {})
+        for sid, ws in list(connections.items()):
+            if sid == exclude:
+                continue
+            try:
+                await ws.send_text(text)
+            except Exception:
+                self.disconnect(slug, sid)
+
+    async def notify_note_deleted(self, slug: str) -> None:
+        """Tell every open session for this note that it was deleted, then close connections."""
+        message = json.dumps({"type": MessageType.NOTE_DELETED})
+        connections = list(self.local_connections.get(slug, {}).items())
+        for sid, ws in connections:
+            try:
+                await ws.send_text(message)
+                await ws.close()
+            except Exception:
+                pass
+        self.local_connections.pop(slug, None)
+        await self.publish_redis(
+            slug,
+            json.dumps({"origin": "server"}).encode()
+            + b"\x00"
+            + _CONTROL_PREFIX
+            + message.encode(),
+        )
 
     async def publish_redis(self, slug: str, data: bytes) -> None:
         try:
@@ -75,7 +108,13 @@ class ConnectionManager:
                     if b"\x00" in raw:
                         meta, data = raw.split(b"\x00", 1)
                         origin = json.loads(meta.decode()).get("origin", "")
-                        await self.broadcast_local(slug, data, exclude=origin)
+                        exclude = origin if origin and origin != "server" else None
+                        if data[:1] == _CONTROL_PREFIX:
+                            await self.broadcast_text_local(
+                                slug, data[1:].decode(), exclude=exclude
+                            )
+                        else:
+                            await self.broadcast_local(slug, data, exclude=exclude)
 
             self._redis_task = asyncio.create_task(listen())
         except Exception:

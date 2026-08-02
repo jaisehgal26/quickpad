@@ -7,15 +7,19 @@ import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { validateCustomSlug } from "@/lib/validation";
 
+type NoteUnavailableReason = "deleted" | "missing" | "expired";
+
 type NoteUnavailableViewProps = {
   slug: string;
   canCreate: boolean;
+  reason?: NoteUnavailableReason;
   onCreated: () => void | Promise<void>;
 };
 
 export function NoteUnavailableView({
   slug,
   canCreate,
+  reason,
   onCreated,
 }: NoteUnavailableViewProps) {
   const [creating, setCreating] = useState(false);
@@ -23,6 +27,13 @@ export function NoteUnavailableView({
 
   const slugValidationError = validateCustomSlug(slug);
   const showCreate = canCreate && !slugValidationError;
+
+  const description =
+    reason === "deleted"
+      ? "This note was deleted and is no longer available."
+      : showCreate
+        ? `There is no note at /${slug} yet. You can create it and start writing.`
+        : "This note may have expired, been deleted, or does not exist.";
 
   const handleCreate = async () => {
     setCreating(true);
@@ -40,9 +51,7 @@ export function NoteUnavailableView({
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center sm:py-24">
       <h1 className="text-xl font-medium">Note unavailable</h1>
       <p className="max-w-sm text-neutral-500">
-        {showCreate
-          ? `There is no note at /${slug} yet. You can create it and start writing.`
-          : "This note may have expired, been deleted, or does not exist."}
+        {description}
       </p>
 
       {showCreate && (

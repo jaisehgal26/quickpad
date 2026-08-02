@@ -23,6 +23,7 @@ import {
   clearAccessToken,
   getOrCreateSessionId,
   getDisplayName,
+  clearNoteStorage,
 } from "@/lib/storage";
 import { api, type Note, ApiError } from "@/lib/api";
 
@@ -41,6 +42,9 @@ export function NoteEditorPage({
   const [loading, setLoading] = useState(true);
   const [needsPassword, setNeedsPassword] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const [unavailableReason, setUnavailableReason] = useState<
+    "deleted" | "missing" | "expired" | null
+  >(null);
   const [canClaimSlug, setCanClaimSlug] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const [content, setContent] = useState("");
@@ -68,12 +72,18 @@ export function NoteEditorPage({
     setCollab(null);
   }, []);
 
-  const showNoteUnavailable = useCallback(() => {
-    destroyCollab();
-    setNote(null);
-    setCanClaimSlug(false);
-    setUnavailable(true);
-  }, [destroyCollab]);
+  const showNoteUnavailable = useCallback(
+    (reason: "deleted" | "missing" | "expired" = "expired") => {
+      clearAccessToken(slug);
+      clearNoteStorage(slug);
+      destroyCollab();
+      setNote(null);
+      setCanClaimSlug(false);
+      setUnavailableReason(reason);
+      setUnavailable(true);
+    },
+    [destroyCollab, slug],
+  );
 
   const loadNote = useCallback(async () => {
     setLoading(true);
@@ -98,9 +108,11 @@ export function NoteEditorPage({
           setNeedsPassword(true);
         } else if (e.status === 404) {
           setCanClaimSlug(true);
+          setUnavailableReason("missing");
           setUnavailable(true);
         } else if (e.status === 410) {
           setCanClaimSlug(false);
+          setUnavailableReason("expired");
           setUnavailable(true);
         }
       }
@@ -127,7 +139,7 @@ export function NoteEditorPage({
       onStateChange: setConnectionState,
       onSaveStatusChange: setSaveStatus,
       onAuthRequired: lockNote,
-      onNoteUnavailable: showNoteUnavailable,
+      onNoteUnavailable: (reason) => showNoteUnavailable(reason ?? "expired"),
     });
     instance.connect();
     instance.sendAwareness({
@@ -189,8 +201,10 @@ export function NoteEditorPage({
         <NoteUnavailableView
           slug={slug}
           canCreate={canClaimSlug}
+          reason={unavailableReason ?? undefined}
           onCreated={async () => {
             setUnavailable(false);
+            setUnavailableReason(null);
             setCanClaimSlug(false);
             await loadNote();
           }}
