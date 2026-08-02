@@ -33,6 +33,15 @@ cd frontend && npm install && npm run dev
 - Backend API: http://localhost:8000
 - Health check: http://localhost:8000/api/health
 
+## Guides
+
+| Document | Description |
+|----------|-------------|
+| [project-guide.md](./project-guide.md) | **Complete project reference** — frontend, backend, DB, Redis, WebSockets, deployment |
+| [architecture.md](./architecture.md) | High-level architecture overview |
+| [deployment.md](./deployment.md) | Production deployment (Vercel + Render + Neon + Upstash) |
+| [DEPLOY-QUICKSTART.md](./DEPLOY-QUICKSTART.md) | Short deploy checklist |
+
 ## Repo layout
 
 ```
