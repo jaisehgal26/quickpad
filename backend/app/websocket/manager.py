@@ -133,8 +133,7 @@ async def _persist_yjs_updates(slug: str, updates: list[bytes]) -> bool:
             if not note:
                 return False
             collab = CollaborationService(db)
-            for update in updates:
-                await collab.apply_update(note, update)
+            await collab.apply_updates(note, updates)
             await db.commit()
         return True
     except Exception:

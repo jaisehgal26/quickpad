@@ -1,4 +1,4 @@
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -24,27 +24,27 @@ class CollaborationService:
         return note.content_snapshot or None, [u.update_data for u in result.scalars()]
 
     async def apply_update(self, note: Note, update_data: bytes) -> int:
-        if len(update_data) > settings.max_note_size_bytes:
-            raise ValueError("Update too large")
+        return await self.apply_updates(note, [update_data])
 
-        note.yjs_sequence += 1
-        seq = note.yjs_sequence
-        self.db.add(
-            YjsUpdate(
-                note_id=note.id,
-                update_data=update_data,
-                sequence_number=seq,
+    async def apply_updates(self, note: Note, updates: list[bytes]) -> int:
+        """Append updates in order. They are flushed together by the caller's commit.
+
+        There is deliberately no per-update row count: compaction is disabled (see
+        compact_from_updates), so counting only added a database round trip per keystroke.
+        """
+        for update_data in updates:
+            if len(update_data) > settings.max_note_size_bytes:
+                raise ValueError("Update too large")
+        for update_data in updates:
+            note.yjs_sequence += 1
+            self.db.add(
+                YjsUpdate(
+                    note_id=note.id,
+                    update_data=update_data,
+                    sequence_number=note.yjs_sequence,
+                )
             )
-        )
-
-        count_result = await self.db.execute(
-            select(func.count())
-            .select_from(YjsUpdate)
-            .where(YjsUpdate.note_id == note.id)
-        )
-        if (count_result.scalar_one() or 0) >= settings.yjs_compaction_threshold:
-            await self.compact_from_updates(note)
-        return seq
+        return note.yjs_sequence
 
     async def compact_from_updates(self, note: Note) -> None:
         """Intentionally a no-op.
