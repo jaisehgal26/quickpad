@@ -124,8 +124,8 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
-async def _persist_yjs_update(slug: str, update: bytes) -> bool:
-    """Write a Yjs update to Postgres. Returns True only once it has been committed."""
+async def _persist_yjs_updates(slug: str, updates: list[bytes]) -> bool:
+    """Write Yjs updates to Postgres in one transaction. True only once committed."""
     try:
         async with async_session_factory() as db:
             note_service = NoteService(db)
@@ -133,7 +133,8 @@ async def _persist_yjs_update(slug: str, update: bytes) -> bool:
             if not note:
                 return False
             collab = CollaborationService(db)
-            await collab.apply_update(note, update)
+            for update in updates:
+                await collab.apply_update(note, update)
             await db.commit()
         return True
     except Exception:
@@ -141,26 +142,43 @@ async def _persist_yjs_update(slug: str, update: bytes) -> bool:
         return False
 
 
+MAX_PERSIST_BATCH = 50
+
+
 async def _persist_worker(
     websocket: WebSocket, slug: str, queue: "asyncio.Queue[bytes | None]"
 ) -> None:
     """Persist one connection's updates in order and ack each one after it is committed.
+
+    While a write is in flight, further updates pile up in the queue; the next write takes
+    all of them (up to MAX_PERSIST_BATCH) in a single transaction, so a burst of typing
+    costs one database round trip instead of one per keystroke. Each update is still acked
+    individually, in order, and only after the commit that contains it.
 
     Relay to other editors does not wait on this (so typing stays fast); only the
     sender's "saved" indicator does. On a failed write the connection is closed so the
     client reconnects and resends everything it has not seen acknowledged.
     """
     can_reply = True
-    while True:
-        update = await queue.get()
-        if update is None:
+    finished = False
+    while not finished:
+        first = await queue.get()
+        if first is None:
             return
-        ok = await _persist_yjs_update(slug, update)
+        batch = [first]
+        while len(batch) < MAX_PERSIST_BATCH and not queue.empty():
+            nxt = queue.get_nowait()
+            if nxt is None:
+                finished = True  # persist what we have, then stop
+                break
+            batch.append(nxt)
+        ok = await _persist_yjs_updates(slug, batch)
         if not can_reply:
             continue
         try:
             if ok:
-                await websocket.send_json({"type": MessageType.ACK})
+                for _ in batch:
+                    await websocket.send_json({"type": MessageType.ACK})
             else:
                 await websocket.send_json({"type": MessageType.ERROR, "message": "Save failed"})
                 await websocket.close(code=1011)
