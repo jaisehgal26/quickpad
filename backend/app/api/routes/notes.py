@@ -94,8 +94,9 @@ async def get_note(
     note_service: Annotated[NoteService, Depends(get_note_service)],
 ):
     note, _access = resolved
-    content = note_service.content_from_snapshot(note)
-    return _note_response(note, content=content)
+    # The stored snapshot is binary Yjs state, not text. The document text arrives over
+    # the WebSocket, so the REST response does not pretend to carry it.
+    return _note_response(note)
 
 
 @router.patch("/{slug}", response_model=NoteResponse)
@@ -107,7 +108,7 @@ async def update_note(
     note, _access = resolved
     if data.title is not None:
         await note_service.update_title(note, data.title)
-    return _note_response(note, content=note_service.content_from_snapshot(note))
+    return _note_response(note)
 
 
 @router.delete("/{slug}", status_code=204)

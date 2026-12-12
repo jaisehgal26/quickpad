@@ -27,6 +27,14 @@ class NoteResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ReadonlyNoteResponse(BaseModel):
+    """What a read-only link reveals. Deliberately has no slug or id."""
+
+    title: str
+    expires_at: datetime | None
+    updated_at: datetime
+
+
 class NoteCreateResponse(BaseModel):
     note: NoteResponse
     url: str

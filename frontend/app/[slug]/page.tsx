@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { NoteEditorPage } from "@/components/notes/note-editor-page";
 import { createPageMetadata } from "@/lib/seo";
 
@@ -26,7 +27,10 @@ export default async function NotePage({
 }) {
   const { slug } = await params;
   const { view, token } = await searchParams;
-  const readonlyToken = view === "readonly" ? token : undefined;
+  // Old read-only links carried the slug. Move them to the slug-free viewer.
+  if (view === "readonly" && token) {
+    redirect(`/r/${encodeURIComponent(token)}`);
+  }
 
-  return <NoteEditorPage slug={slug} readonlyToken={readonlyToken} />;
+  return <NoteEditorPage slug={slug} />;
 }

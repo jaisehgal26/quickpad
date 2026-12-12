@@ -142,7 +142,7 @@ export function NoteEditorPage({
       onNoteUnavailable: (reason) => showNoteUnavailable(reason ?? "expired"),
     });
     instance.connect();
-    instance.sendAwareness({
+    instance.setLocalUser({
       id: instance.connectionId,
       name: getDisplayName(),
       color: COLORS[instance.connectionId.charCodeAt(0) % COLORS.length],

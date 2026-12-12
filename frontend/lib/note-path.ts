@@ -25,6 +25,7 @@ export function noteUrl(slug: string, origin?: string): string {
   return `${origin.replace(/\/$/, "")}${path}`;
 }
 
-export function noteReadonlyPath(slug: string, token: string): string {
-  return `${notePath(slug)}?view=readonly&token=${token}`;
+/** Read-only links do not contain the slug, because the slug is the edit key. */
+export function noteReadonlyPath(token: string): string {
+  return `/r/${token}`;
 }

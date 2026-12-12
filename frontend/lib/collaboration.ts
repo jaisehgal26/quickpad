@@ -3,6 +3,8 @@
 import * as Y from "yjs";
 import { IndexeddbPersistence } from "y-indexeddb";
 
+const PRESENCE_HEARTBEAT_MS = 10_000;
+const PRESENCE_TTL_MS = 30_000;
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000";
 
 export type ConnectionState = "connecting" | "connected" | "disconnected" | "reconnecting" | "offline";
@@ -15,7 +17,9 @@ export interface SaveStatus {
 }
 
 export interface CollabOptions {
-  slug: string;
+  /** Editor connections use the slug. Read-only viewers use `viewToken` and never know it. */
+  slug?: string;
+  viewToken?: string;
   sessionId: string;
   connectionId?: string;
   accessToken?: string | null;
@@ -41,7 +45,9 @@ export class NoteCollaboration {
   private ws: WebSocket | null = null;
   private persistence: IndexeddbPersistence | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private awarenessUsers = new Map<string, AwarenessUser>();
+  private awarenessUsers = new Map<string, AwarenessUser & { seenAt: number }>();
+  private localUser: AwarenessUser | null = null;
+  private presenceTimer: ReturnType<typeof setInterval> | null = null;
   private options: CollabOptions;
   private pendingUpdate: Uint8Array | null = null;
   private flushScheduled = false;
@@ -55,7 +61,7 @@ export class NoteCollaboration {
     this.options = options;
     this.connectionId = options.connectionId ?? crypto.randomUUID();
     this.ytext = this.ydoc.getText("content");
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && options.slug) {
       this.persistence = new IndexeddbPersistence(`quickpad-${options.slug}`, this.ydoc);
     }
   }
@@ -64,7 +70,9 @@ export class NoteCollaboration {
     if (!this.shouldReconnect) return;
 
     this.options.onStateChange?.("connecting");
-    const url = `${WS_URL}/ws/notes/${encodeURIComponent(this.options.slug)}`;
+    const url = this.options.viewToken
+      ? `${WS_URL}/ws/view/${encodeURIComponent(this.options.viewToken)}`
+      : `${WS_URL}/ws/notes/${encodeURIComponent(this.options.slug ?? "")}`;
     this.ws = new WebSocket(url);
 
     this.ws.onopen = () => {
@@ -89,6 +97,7 @@ export class NoteCollaboration {
           if (data.readOnly) this.unacked = [];
           this.resendUnacked();
           this.flushPendingUpdate();
+          this.startPresence();
           if (!this.pendingUpdate && this.unacked.length === 0) {
             this.notifySaveStatus("saved", new Date());
           }
@@ -138,6 +147,7 @@ export class NoteCollaboration {
     };
 
     this.ws.onclose = () => {
+      this.stopPresence();
       if (!this.shouldReconnect) return;
       this.options.onStateChange?.("reconnecting");
       this.notifySaveStatus("reconnecting");
@@ -232,14 +242,67 @@ export class NoteCollaboration {
     }
   }
 
-  private handleAwareness(data: { user: AwarenessUser }) {
-    if (data.user) {
-      this.awarenessUsers.set(data.user.id, data.user);
-      this.options.onAwareness?.(Array.from(this.awarenessUsers.values()));
+  /** Who we are to other editors. Announced on every (re)connect and then as a heartbeat. */
+  setLocalUser(user: AwarenessUser) {
+    this.localUser = user;
+    this.sendAwareness(user);
+  }
+
+  private startPresence() {
+    this.stopPresence();
+    if (this.localUser) this.sendAwareness(this.localUser);
+    // Heartbeat so peers can tell we are still here; entries we stop hearing about expire.
+    this.presenceTimer = setInterval(() => {
+      if (this.localUser) this.sendAwareness(this.localUser);
+      this.pruneAwareness();
+    }, PRESENCE_HEARTBEAT_MS);
+  }
+
+  private stopPresence() {
+    if (this.presenceTimer) {
+      clearInterval(this.presenceTimer);
+      this.presenceTimer = null;
+    }
+    if (this.awarenessUsers.size > 0) {
+      this.awarenessUsers.clear();
+      this.options.onAwareness?.([]);
     }
   }
 
+  private pruneAwareness() {
+    const cutoff = Date.now() - PRESENCE_TTL_MS;
+    let changed = false;
+    for (const [id, u] of this.awarenessUsers) {
+      if (u.seenAt < cutoff) {
+        this.awarenessUsers.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) this.emitAwareness();
+  }
+
+  private emitAwareness() {
+    this.options.onAwareness?.(
+      Array.from(this.awarenessUsers.values()).map((u) => ({
+        id: u.id,
+        name: u.name,
+        color: u.color,
+      })),
+    );
+  }
+
+  private handleAwareness(data: { user: AwarenessUser }) {
+    const user = data.user;
+    if (!user || user.id === this.connectionId) return;
+    const isNew = !this.awarenessUsers.has(user.id);
+    this.awarenessUsers.set(user.id, { ...user, seenAt: Date.now() });
+    this.emitAwareness();
+    // Someone just appeared: tell them we exist without waiting for the next heartbeat.
+    if (isNew && this.localUser) this.sendAwareness(this.localUser);
+  }
+
   destroy() {
+    this.stopPresence();
     this.stopReconnecting();
     this.flushPendingUpdate();
     this.persistence?.destroy();

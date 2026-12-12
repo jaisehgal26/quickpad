@@ -40,6 +40,12 @@ export interface Note {
   content?: string | null;
 }
 
+export interface ReadonlyNote {
+  title: string;
+  expires_at: string | null;
+  updated_at: string;
+}
+
 export interface NoteCreateResponse {
   note: Note;
   url: string;
@@ -122,6 +128,9 @@ export const api = {
       method: "DELETE",
       accessToken,
     }),
+
+  getReadonlyNote: (token: string) =>
+    request<ReadonlyNote>(`/api/view/${encodeURIComponent(token)}`),
 
   readonlyLink: (slug: string, accessToken?: string) =>
     request<{ url: string; token: string }>(

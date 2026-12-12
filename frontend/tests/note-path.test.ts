@@ -1,4 +1,4 @@
-import { notePath, noteUrl } from "@/lib/note-path";
+import { notePath, noteReadonlyPath, noteUrl } from "@/lib/note-path";
 
 describe("notePath", () => {
   it("builds root-level note paths", () => {
@@ -11,5 +11,11 @@ describe("noteUrl", () => {
     expect(noteUrl("my-note", "https://quickpad.jaisehgal.com")).toBe(
       "https://quickpad.jaisehgal.com/my-note",
     );
+  });
+});
+
+describe("noteReadonlyPath", () => {
+  it("never includes the note slug (the edit key)", () => {
+    expect(noteReadonlyPath("abc123")).toBe("/r/abc123");
   });
 });

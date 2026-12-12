@@ -224,3 +224,34 @@ async def test_pending_updates_are_returned_separately_and_never_compacted(db_se
     snapshot, pending = await collab.get_document_parts(note)
     assert snapshot is None
     assert pending == updates
+
+
+@pytest.mark.asyncio
+async def test_readonly_link_hides_slug_and_resolves_by_token(client):
+    await client.post("/api/notes", json={"custom_slug": "secret-slug"})
+    link = (await client.post("/api/notes/secret-slug/readonly-link")).json()
+    assert "secret-slug" not in link["url"]
+    assert link["url"].endswith("/r/" + link["token"])
+
+    view = await client.get("/api/view/" + link["token"])
+    assert view.status_code == 200
+    assert "secret-slug" not in view.text
+    assert set(view.json()) == {"title", "expires_at", "updated_at"}
+
+    assert (await client.get("/api/view/not-a-token")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_regenerating_readonly_link_revokes_the_old_one(client):
+    await client.post("/api/notes", json={"custom_slug": "rotate-me"})
+    old = (await client.post("/api/notes/rotate-me/readonly-link")).json()["token"]
+    new = (await client.post("/api/notes/rotate-me/readonly-link")).json()["token"]
+    assert (await client.get("/api/view/" + old)).status_code == 404
+    assert (await client.get("/api/view/" + new)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_rest_note_does_not_claim_to_carry_document_text(client):
+    await client.post("/api/notes", json={"custom_slug": "no-rest-content"})
+    res = await client.get("/api/notes/no-rest-content")
+    assert res.json()["content"] is None

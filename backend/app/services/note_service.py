@@ -44,6 +44,15 @@ class NoteService:
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
+    async def get_by_readonly_token(self, token: str) -> Note | None:
+        result = await self.db.execute(
+            select(Note).where(
+                Note.readonly_token_hash == hash_token(token),
+                Note.deleted_at.is_(None),
+            )
+        )
+        return result.scalar_one_or_none()
+
     def _check_available(self, note: Note) -> None:
         if note.deleted_at is not None:
             raise NoteUnavailableError("Note is not available")
@@ -120,15 +129,7 @@ class NoteService:
     async def generate_readonly_link(self, note: Note) -> tuple[str, str]:
         token = generate_readonly_token()
         note.readonly_token_hash = hash_token(token)
-        return token, note_readonly_path(note.slug, token)
+        return token, note_readonly_path(token)
 
     async def delete_note(self, note: Note) -> None:
         note.deleted_at = datetime.now(UTC)
-
-    def content_from_snapshot(self, note: Note) -> str:
-        if note.content_snapshot:
-            try:
-                return note.content_snapshot.decode("utf-8")
-            except UnicodeDecodeError:
-                return ""
-        return ""

@@ -207,7 +207,16 @@ async def authenticate_ws(
 _persist_tasks: set[asyncio.Task] = set()
 
 
-async def handle_websocket(websocket: WebSocket, slug: str) -> None:
+async def handle_websocket(
+    websocket: WebSocket,
+    slug: str | None = None,
+    view_token: str | None = None,
+) -> None:
+    """Serve one editor connection.
+
+    Editors connect by slug. Read-only viewers connect by `view_token` and never learn
+    the slug, which is the note's edit key.
+    """
     connection_id = ""
     persist_queue: asyncio.Queue[bytes | None] | None = None
     try:
@@ -219,11 +228,15 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
         async with async_session_factory() as db:
             note_service = NoteService(db)
             access_service = AccessService(db)
-            note = await note_service.get_by_slug(slug)
+            if view_token:
+                note = await note_service.get_by_readonly_token(view_token)
+            else:
+                note = await note_service.get_by_slug(slug or "")
             if not note or note.deleted_at:
                 await websocket.send_json({"type": MessageType.ERROR, "message": "Note not available"})
                 await websocket.close()
                 return
+            slug = note.slug  # server-side key for broadcasting; never sent to viewers
 
             try:
                 note_service._check_available(note)
@@ -237,16 +250,22 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
                 if auth_data.get("accessToken")
                 else None
             )
-            try:
-                access = access_service.resolve_access(
-                    note,
-                    access_token_payload=payload,
-                    readonly_token=auth_data.get("readonlyToken"),
-                )
-            except NoteUnavailableError:
-                await websocket.send_json({"type": MessageType.ERROR, "message": "Authentication required"})
-                await websocket.close()
-                return
+            if view_token:
+                # Possessing the unguessable token is the capability; it only ever reads.
+                access = AccessContext(permission="read_only")
+            else:
+                try:
+                    access = access_service.resolve_access(
+                        note,
+                        access_token_payload=payload,
+                        readonly_token=auth_data.get("readonlyToken"),
+                    )
+                except NoteUnavailableError:
+                    await websocket.send_json(
+                        {"type": MessageType.ERROR, "message": "Authentication required"}
+                    )
+                    await websocket.close()
+                    return
             access.session_id = auth_data.get("sessionId")
 
             collab = CollaborationService(db)
@@ -298,7 +317,7 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
 
             elif "text" in message and message["text"]:
                 text_data = json.loads(message["text"])
-                if text_data.get("type") == MessageType.AWARENESS:
+                if text_data.get("type") == MessageType.AWARENESS and not view_token:
                     relay = json.dumps(text_data).encode()
                     await manager.broadcast_local(slug, b"\x03" + relay, exclude=connection_id)
                     meta = json.dumps({"origin": connection_id}).encode()

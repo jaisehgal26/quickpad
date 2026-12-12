@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap } from "@codemirror/commands";
 import { yCollab } from "y-codemirror.next";
 import * as Y from "yjs";
 import type { NoteCollaboration } from "@/lib/collaboration";
@@ -43,8 +43,9 @@ export function CollaborativeEditor({
     const state = EditorState.create({
       doc: ytext.toString(),
       extensions: [
-        history(),
-        keymap.of([...defaultKeymap, ...historyKeymap]),
+        // Undo/redo come from yCollab's Yjs UndoManager only. A second CodeMirror history()
+        // bound the same keys and could undo remote edits out of order.
+        keymap.of(defaultKeymap),
         placeholder("Start writing…"),
         yCollab(ytext, null, { undoManager }),
         EditorView.lineWrapping,
@@ -71,6 +72,7 @@ export function CollaborativeEditor({
     return () => {
       collab.ydoc.off("update", updateHandler);
       view.destroy();
+      undoManager.destroy();
     };
   }, [collab, readOnly, onChange]);
 

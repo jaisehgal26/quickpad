@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     redis_url: str
     jwt_secret: str
     cors_origins: str = "http://localhost:3000"
+    # Preview deployments of this project only. Was any *.vercel.app, which let every
+    # Vercel site on the internet call this API from a browser.
+    cors_origin_regex: str = r"https://quickpad-[a-z0-9-]+-jai-sehgals-projects\.vercel\.app"
     frontend_url: str = "http://localhost:3000"
     access_token_expire_minutes: int = 60
     password_attempt_limit: int = 5

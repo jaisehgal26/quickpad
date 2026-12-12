@@ -3,21 +3,24 @@
 import { useState } from "react";
 import { Copy, Share2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { type Note } from "@/lib/api";
+import { api, type Note } from "@/lib/api";
+import { getAccessToken } from "@/lib/storage";
 import { notePath, noteUrl } from "@/lib/note-path";
 
 export function ShareDialog({
   note,
   open,
   onClose,
-  readonlyUrl,
 }: {
   note: Note;
   open: boolean;
   onClose: () => void;
-  readonlyUrl?: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const [readonlyUrl, setReadonlyUrl] = useState<string | null>(null);
+  const [readonlyCopied, setReadonlyCopied] = useState(false);
+  const [readonlyBusy, setReadonlyBusy] = useState(false);
+  const [readonlyError, setReadonlyError] = useState<string | null>(null);
   if (!open) return null;
 
   const url = typeof window !== "undefined"
@@ -28,6 +31,26 @@ export function ShareDialog({
     await navigator.clipboard.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const createReadonlyLink = async () => {
+    setReadonlyBusy(true);
+    setReadonlyError(null);
+    try {
+      const link = await api.readonlyLink(note.slug, getAccessToken(note.slug) ?? undefined);
+      setReadonlyUrl(link.url);
+    } catch {
+      setReadonlyError("Could not create a read-only link. Try again.");
+    } finally {
+      setReadonlyBusy(false);
+    }
+  };
+
+  const copyReadonly = async () => {
+    if (!readonlyUrl) return;
+    await navigator.clipboard.writeText(readonlyUrl);
+    setReadonlyCopied(true);
+    setTimeout(() => setReadonlyCopied(false), 2000);
   };
 
   const nativeShare = async () => {
@@ -78,9 +101,37 @@ export function ShareDialog({
             Expires: {new Date(note.expires_at).toLocaleString()}
           </p>
         )}
-        {readonlyUrl && (
-          <p className="mt-2 break-all text-xs text-neutral-500">Read-only: {readonlyUrl}</p>
-        )}
+        <div className="mt-4 border-t border-neutral-200 pt-3">
+          <p className="mb-2 text-sm font-medium">Read-only link</p>
+          <p className="mb-2 text-xs text-neutral-500">
+            People with this link can watch the note live but cannot edit it, and it does not reveal
+            the note&apos;s edit address. Creating a new link turns the previous one off.
+          </p>
+          {readonlyUrl ? (
+            <div className="flex min-w-0 gap-2">
+              <input
+                readOnly
+                value={readonlyUrl}
+                className="min-w-0 flex-1 truncate rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm"
+                aria-label="Read-only note URL"
+              />
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={copyReadonly}
+                aria-label="Copy read-only link"
+                className="shrink-0"
+              >
+                {readonlyCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              </Button>
+            </div>
+          ) : (
+            <Button variant="outline" onClick={createReadonlyLink} disabled={readonlyBusy}>
+              {readonlyBusy ? "Creating…" : "Create read-only link"}
+            </Button>
+          )}
+          {readonlyError && <p className="mt-2 text-xs text-red-600">{readonlyError}</p>}
+        </div>
       </div>
     </div>
   );
