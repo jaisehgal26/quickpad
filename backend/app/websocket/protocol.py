@@ -11,6 +11,7 @@ class MessageType(StrEnum):
     SYNC = "sync"
     UPDATE = "update"
     NOTE_DELETED = "note_deleted"
+    ACK = "ack"
 
 
 def parse_auth_message(raw: str) -> dict[str, Any]:

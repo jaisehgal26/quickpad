@@ -1,6 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import hash_token
 from app.db.models import Note
 from app.services.note_service import NoteUnavailableError
 
@@ -35,12 +34,14 @@ class AccessService:
         readonly_token: str | None = None,
     ) -> AccessContext:
         if note.is_password_protected:
-            if not access_token_payload:
+            # The unlock token must have been issued for *this* note, not any other one.
+            if not access_token_payload or access_token_payload.get("sub") != str(note.id):
                 raise NoteUnavailableError("Authentication required")
             return AccessContext(permission="read_write")
 
-        if readonly_token and note.readonly_token_hash:
-            if hash_token(readonly_token) == note.readonly_token_hash:
-                return AccessContext(permission="read_only")
+        if readonly_token:
+            # A supplied read-only token never grants write access: a wrong, stale or
+            # revoked token degrades to read-only instead of falling through to edit.
+            return AccessContext(permission="read_only")
 
         return AccessContext(permission="read_write")

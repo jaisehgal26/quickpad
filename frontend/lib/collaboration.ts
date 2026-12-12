@@ -47,6 +47,9 @@ export class NoteCollaboration {
   private flushScheduled = false;
   private lastSavedAt: Date | null = null;
   private shouldReconnect = true;
+  private reconnectAttempts = 0;
+  // Updates sent but not yet acknowledged by the server as committed to the database.
+  private unacked: Uint8Array[] = [];
 
   constructor(options: CollabOptions) {
     this.options = options;
@@ -80,10 +83,18 @@ export class NoteCollaboration {
       if (typeof event.data === "string") {
         const data = JSON.parse(event.data);
         if (data.type === "auth_ok") {
+          this.reconnectAttempts = 0;
           this.options.onStateChange?.("connected");
           this.options.onReadOnly?.(data.readOnly);
+          if (data.readOnly) this.unacked = [];
+          this.resendUnacked();
           this.flushPendingUpdate();
-          if (!this.pendingUpdate) {
+          if (!this.pendingUpdate && this.unacked.length === 0) {
+            this.notifySaveStatus("saved", new Date());
+          }
+        } else if (data.type === "ack") {
+          this.unacked.shift();
+          if (!this.pendingUpdate && this.unacked.length === 0) {
             this.notifySaveStatus("saved", new Date());
           }
         } else if (data.type === "awareness") {
@@ -95,6 +106,11 @@ export class NoteCollaboration {
           if (data.message === "Authentication required") {
             this.stopReconnecting();
             this.options.onAuthRequired?.();
+            return;
+          }
+          if (data.message === "Save failed") {
+            // The server closes the socket after this; unacked updates are resent on reconnect.
+            this.notifySaveStatus("offline");
             return;
           }
           if (data.message === "Note not available") {
@@ -147,7 +163,11 @@ export class NoteCollaboration {
   private scheduleReconnect() {
     if (!this.shouldReconnect) return;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = setTimeout(() => this.connect(), 2000);
+    // Exponential backoff with jitter: ~1s, 2s, 4s ... capped at 30s.
+    const base = Math.min(30_000, 1000 * 2 ** this.reconnectAttempts);
+    const delay = base / 2 + Math.random() * (base / 2);
+    this.reconnectAttempts += 1;
+    this.reconnectTimer = setTimeout(() => this.connect(), delay);
   }
 
   private stopReconnecting() {
@@ -183,11 +203,27 @@ export class NoteCollaboration {
 
     const update = this.pendingUpdate;
     this.pendingUpdate = null;
+    this.sendFrame(update);
+    this.unacked.push(update);
+    // Stays "saving" until the server acknowledges that the update is committed.
+    this.notifySaveStatus("saving");
+  }
+
+  private sendFrame(update: Uint8Array) {
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
     const payload = new Uint8Array(update.length + 1);
     payload[0] = 2;
     payload.set(update, 1);
     this.ws.send(payload);
-    this.notifySaveStatus("saved", new Date());
+  }
+
+  // After a reconnect, anything sent but never acknowledged may not have been stored.
+  // Yjs updates are idempotent, so resending them as one merged update is safe.
+  private resendUnacked() {
+    if (this.unacked.length === 0) return;
+    const merged = Y.mergeUpdates(this.unacked);
+    this.unacked = [merged];
+    this.sendFrame(merged);
   }
 
   sendAwareness(user: AwarenessUser) {

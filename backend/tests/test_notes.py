@@ -168,3 +168,41 @@ async def test_delete_note(client):
     assert res.status_code == 204
     get = await client.get("/api/notes/del-note")
     assert get.status_code == 404
+
+
+async def _protect(client, slug: str, password: str) -> None:
+    await client.post("/api/notes", json={"custom_slug": slug})
+    res = await client.put(f"/api/notes/{slug}/password", json={"password": password})
+    assert res.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_unlock_token_is_bound_to_its_note(client):
+    await _protect(client, "note-a", "password-a")
+    await _protect(client, "note-b", "password-b")
+
+    unlock = await client.post("/api/notes/note-a/unlock", json={"password": "password-a"})
+    token = unlock.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    own = await client.get("/api/notes/note-a", headers=headers)
+    assert own.status_code == 200
+
+    other = await client.get("/api/notes/note-b", headers=headers)
+    assert other.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_readonly_token_never_grants_write(client):
+    await client.post("/api/notes", json={"custom_slug": "share-me"})
+    link = await client.post("/api/notes/share-me/readonly-link")
+    assert link.status_code == 200
+    good_token = link.json()["token"]
+
+    for token in (good_token, "not-the-real-token"):
+        res = await client.patch(
+            "/api/notes/share-me",
+            params={"readonly_token": token},
+            json={"title": "hijacked"},
+        )
+        assert res.status_code == 403

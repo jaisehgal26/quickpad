@@ -124,19 +124,49 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
-async def _persist_yjs_update(slug: str, update: bytes) -> None:
-    """Write Yjs updates in the background so relay is not blocked on Postgres."""
+async def _persist_yjs_update(slug: str, update: bytes) -> bool:
+    """Write a Yjs update to Postgres. Returns True only once it has been committed."""
     try:
         async with async_session_factory() as db:
             note_service = NoteService(db)
             note = await note_service.get_by_slug(slug)
             if not note:
-                return
+                return False
             collab = CollaborationService(db)
             await collab.apply_update(note, update)
             await db.commit()
+        return True
     except Exception:
         logger.exception("yjs_persist_failed", slug=slug)
+        return False
+
+
+async def _persist_worker(
+    websocket: WebSocket, slug: str, queue: "asyncio.Queue[bytes | None]"
+) -> None:
+    """Persist one connection's updates in order and ack each one after it is committed.
+
+    Relay to other editors does not wait on this (so typing stays fast); only the
+    sender's "saved" indicator does. On a failed write the connection is closed so the
+    client reconnects and resends everything it has not seen acknowledged.
+    """
+    can_reply = True
+    while True:
+        update = await queue.get()
+        if update is None:
+            return
+        ok = await _persist_yjs_update(slug, update)
+        if not can_reply:
+            continue
+        try:
+            if ok:
+                await websocket.send_json({"type": MessageType.ACK})
+            else:
+                await websocket.send_json({"type": MessageType.ERROR, "message": "Save failed"})
+                await websocket.close(code=1011)
+                can_reply = False
+        except Exception:
+            can_reply = False
 
 
 async def authenticate_ws(
@@ -174,8 +204,12 @@ async def authenticate_ws(
         return note, access, note_service, collab
 
 
+_persist_tasks: set[asyncio.Task] = set()
+
+
 async def handle_websocket(websocket: WebSocket, slug: str) -> None:
     connection_id = ""
+    persist_queue: asyncio.Queue[bytes | None] | None = None
     try:
         await websocket.accept()
         raw = await websocket.receive_text()
@@ -241,6 +275,11 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
             manager.local_connections[slug] = {}
         manager.local_connections[slug][connection_id] = websocket
 
+        persist_queue = asyncio.Queue()
+        persist_task = asyncio.create_task(_persist_worker(websocket, slug, persist_queue))
+        _persist_tasks.add(persist_task)
+        persist_task.add_done_callback(_persist_tasks.discard)
+
         while True:
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
@@ -260,7 +299,7 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
                     await manager.broadcast_local(slug, relay, exclude=connection_id)
                     meta = json.dumps({"origin": connection_id}).encode()
                     await manager.publish_redis(slug, meta + b"\x00" + relay)
-                    asyncio.create_task(_persist_yjs_update(slug, update))
+                    persist_queue.put_nowait(update)
 
             elif "text" in message and message["text"]:
                 text_data = json.loads(message["text"])
@@ -273,5 +312,8 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
     except WebSocketDisconnect:
         pass
     finally:
+        if persist_queue is not None:
+            # Let the worker finish writing anything already received, then stop.
+            persist_queue.put_nowait(None)
         if connection_id:
             manager.disconnect(slug, connection_id)
