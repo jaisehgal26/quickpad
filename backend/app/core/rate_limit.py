@@ -1,3 +1,4 @@
+import secrets
 import time
 from collections import defaultdict
 
@@ -29,10 +30,12 @@ class RateLimiter:
         self.redis = redis_client
 
     async def is_allowed(self, key: str, limit: int, window_seconds: int) -> bool:
-        now = int(time.time())
+        now = time.time()
         pipe = self.redis.pipeline()
         pipe.zremrangebyscore(key, 0, now - window_seconds)
-        pipe.zadd(key, {str(now): now})
+        # Unique member per request: using the timestamp alone made requests in the same
+        # second overwrite each other, so bursts were under-counted.
+        pipe.zadd(key, {f"{now}:{secrets.token_hex(4)}": now})
         pipe.zcard(key)
         pipe.expire(key, window_seconds)
         results = await pipe.execute()

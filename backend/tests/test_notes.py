@@ -206,3 +206,21 @@ async def test_readonly_token_never_grants_write(client):
             json={"title": "hijacked"},
         )
         assert res.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_pending_updates_are_returned_separately_and_never_compacted(db_session):
+    from app.services.collaboration_service import CollaborationService
+    from app.services.note_service import NoteService
+
+    note = await NoteService(db_session).create_note(custom_slug="parts-note")
+    collab = CollaborationService(db_session)
+    # More updates than the compaction threshold: nothing may be merged or dropped.
+    updates = [bytes([i % 250 + 1, 2, 3]) for i in range(settings.yjs_compaction_threshold + 5)]
+    for u in updates:
+        await collab.apply_update(note, u)
+    await db_session.commit()
+
+    snapshot, pending = await collab.get_document_parts(note)
+    assert snapshot is None
+    assert pending == updates

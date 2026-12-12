@@ -9,22 +9,19 @@ class CollaborationService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def get_document_state(self, note: Note) -> bytes:
-        """Return snapshot plus all pending incremental updates merged as raw bytes."""
+    async def get_document_parts(self, note: Note) -> tuple[bytes | None, list[bytes]]:
+        """Return the stored snapshot (if any) and each pending Yjs update separately.
+
+        Updates must stay separate: a Yjs update is a self-delimiting binary structure, so
+        concatenating several of them into one blob makes a decoder read only the first
+        and silently drop the rest.
+        """
         result = await self.db.execute(
             select(YjsUpdate)
             .where(YjsUpdate.note_id == note.id)
             .order_by(YjsUpdate.sequence_number.asc())
         )
-        updates = list(result.scalars())
-        if not updates and note.content_snapshot:
-            return note.content_snapshot
-        if not updates:
-            return b""
-        # Client applies snapshot then updates; send snapshot prefix marker
-        if note.content_snapshot:
-            return note.content_snapshot + b"||" + b"".join(u.update_data for u in updates)
-        return b"".join(u.update_data for u in updates)
+        return note.content_snapshot or None, [u.update_data for u in result.scalars()]
 
     async def apply_update(self, note: Note, update_data: bytes) -> int:
         if len(update_data) > settings.max_note_size_bytes:
@@ -50,10 +47,13 @@ class CollaborationService:
         return seq
 
     async def compact_from_updates(self, note: Note) -> None:
-        """Merge pending updates into snapshot blob; cleared updates are replayed by clients via WS."""
-        state = await self.get_document_state(note)
-        note.content_snapshot = state
-        await self.db.execute(delete(YjsUpdate).where(YjsUpdate.note_id == note.id))
+        """Intentionally a no-op.
+
+        Compaction needs a real Yjs merge (Y.mergeUpdates). The previous version joined the
+        raw bytes and deleted the originals, which corrupted the note once 100 updates
+        accumulated. Until a Yjs library is available on the server, keep every update.
+        """
+        return None
 
     async def set_snapshot(self, note: Note, snapshot: bytes) -> None:
         if len(snapshot) > settings.max_note_size_bytes:

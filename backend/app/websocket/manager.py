@@ -129,7 +129,7 @@ async def _persist_yjs_update(slug: str, update: bytes) -> bool:
     try:
         async with async_session_factory() as db:
             note_service = NoteService(db)
-            note = await note_service.get_by_slug(slug)
+            note = await note_service.get_by_slug(slug, for_update=True)
             if not note:
                 return False
             collab = CollaborationService(db)
@@ -250,16 +250,11 @@ async def handle_websocket(websocket: WebSocket, slug: str) -> None:
             access.session_id = auth_data.get("sessionId")
 
             collab = CollaborationService(db)
-            state = await collab.get_document_state(note)
-            if state:
-                if b"||" in state:
-                    snapshot, pending = state.split(b"||", 1)
-                    if snapshot:
-                        await websocket.send_bytes(b"\x01" + snapshot)
-                    if pending:
-                        await websocket.send_bytes(b"\x02" + pending)
-                else:
-                    await websocket.send_bytes(b"\x01" + state)
+            snapshot, pending = await collab.get_document_parts(note)
+            if snapshot:
+                await websocket.send_bytes(b"\x01" + snapshot)
+            for update in pending:
+                await websocket.send_bytes(b"\x02" + update)
             await websocket.send_json({
                 "type": MessageType.AUTH_OK,
                 "permission": access.permission,
