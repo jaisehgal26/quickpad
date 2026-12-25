@@ -137,13 +137,15 @@ async def test_password_protection(client):
     )
     assert unlocked.status_code == 200
 
-    remove = await client.delete(
+    remove = await client.request(
+        "DELETE",
         "/api/notes/pwd-note/password",
         json={"password": "wrong"},
     )
     assert remove.status_code == 401
 
-    remove_ok = await client.delete(
+    remove_ok = await client.request(
+        "DELETE",
         "/api/notes/pwd-note/password",
         json={"password": "secret123"},
     )
