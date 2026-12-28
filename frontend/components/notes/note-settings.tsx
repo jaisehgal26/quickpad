@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { api, type Note } from "@/lib/api";
 import { clearAccessToken, getAccessToken } from "@/lib/storage";
 import { RemovePasswordDialog } from "@/components/notes/remove-password-dialog";
@@ -21,81 +21,32 @@ export function NoteSettings({
   onPasswordRequired: () => void;
   onPasswordRemoved: () => void;
 }) {
-  const [password, setPassword] = useState("");
-  const [saving, setSaving] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
-
-  if (!open) return null;
-
-  const setPasswordProtection = async () => {
-    if (!password) return;
-    setSaving(true);
-    try {
-      await api.setPassword(note.slug, password, getAccessToken(note.slug) ?? undefined);
-      clearAccessToken(note.slug);
-      setPassword("");
-      onClose();
-      onPasswordRequired();
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <>
-      <div
-        className="dialog-overlay"
-        role="dialog"
-        aria-labelledby="settings-title"
-        onClick={onClose}
+      <Modal
+        open={open}
+        onClose={onClose}
+        title="Password"
+        description={
+          note.is_password_protected
+            ? "This note is password protected. Unlocks last 1 hour, then the password is required again."
+            : "Set a password, and only people who know it can open this note."
+        }
       >
-        <div className="dialog-panel" onClick={(e) => e.stopPropagation()}>
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 id="settings-title" className="flex items-center gap-2 font-medium">
-              <Settings className="h-4 w-4" /> Settings
-            </h2>
-            <Button variant="ghost" size="sm" onClick={onClose}>
-              Close
-            </Button>
-          </div>
-
-          <section className="space-y-2">
-            <h3 className="text-xs font-medium uppercase text-neutral-500">Access</h3>
-            {note.is_password_protected ? (
-              <div className="space-y-2">
-                <p className="text-sm text-neutral-500">
-                  This note is password protected. Unlocks last 1 hour, then the password is required again.
-                </p>
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => setRemoveOpen(true)}
-                >
-                  Remove password
-                </Button>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  type="password"
-                  placeholder="Set password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  aria-label="Password"
-                  className="min-w-0 flex-1"
-                />
-                <Button
-                  onClick={setPasswordProtection}
-                  disabled={saving || !password}
-                  className="w-full shrink-0 sm:w-auto"
-                >
-                  {saving ? "Saving…" : "Save"}
-                </Button>
-              </div>
-            )}
-          </section>
-        </div>
-      </div>
+        {note.is_password_protected ? (
+          <Button onClick={() => setRemoveOpen(true)}>Remove password</Button>
+        ) : (
+          <SetPasswordForm
+            note={note}
+            onSaved={() => {
+              onClose();
+              onPasswordRequired();
+            }}
+          />
+        )}
+      </Modal>
 
       <RemovePasswordDialog
         note={note}
@@ -107,5 +58,41 @@ export function NoteSettings({
         }}
       />
     </>
+  );
+}
+
+function SetPasswordForm({ note, onSaved }: { note: Note; onSaved: () => void }) {
+  const [password, setPassword] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!password) return;
+    setSaving(true);
+    try {
+      await api.setPassword(note.slug, password, getAccessToken(note.slug) ?? undefined);
+      clearAccessToken(note.slug);
+      onSaved();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="flex gap-2">
+      <Input
+        type="password"
+        placeholder="Set password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        aria-label="Password"
+        autoComplete="new-password"
+        className="min-w-0 flex-1"
+        data-autofocus
+      />
+      <Button type="submit" variant="primary" disabled={!password} loading={saving}>
+        Save
+      </Button>
+    </form>
   );
 }

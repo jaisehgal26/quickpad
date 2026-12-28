@@ -22,7 +22,7 @@ A fast, private collaborative notepad with no account required. Create notes ins
 ## Architecture
 
 ```
-frontend/     Next.js App Router, TypeScript, Tailwind, CodeMirror 6, Yjs
+frontend/     Next.js App Router, TypeScript, Tailwind, UI Kit, CodeMirror 6, Yjs
 backend/      FastAPI, SQLAlchemy 2, Alembic, y-py
 PostgreSQL    Notes, Yjs updates, access sessions
 Redis         WebSocket pub/sub, rate limiting

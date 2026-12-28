@@ -1,8 +1,7 @@
 import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
+  return clsx(inputs);
 }
 
 export function formatRelativeTime(date: string | Date): string {
@@ -60,5 +59,5 @@ export function formatLastActionAt(date: Date): string {
     .replace(/\s/g, "")
     .toLowerCase();
 
-  return `Last action at: ${day} ${month} ${year}, ${time}`;
+  return `Last saved: ${day} ${month} ${year}, ${time}`;
 }

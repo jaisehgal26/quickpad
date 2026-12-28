@@ -5,6 +5,10 @@ import { IndexeddbPersistence } from "y-indexeddb";
 
 const PRESENCE_HEARTBEAT_MS = 10_000;
 const PRESENCE_TTL_MS = 30_000;
+// The first byte of a binary message says what the rest is.
+const FRAME_SNAPSHOT = 1;
+const FRAME_UPDATE = 2;
+const FRAME_AWARENESS = 3;
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000";
 
 export type ConnectionState = "connecting" | "connected" | "disconnected" | "reconnecting" | "offline";
@@ -74,6 +78,7 @@ export class NoteCollaboration {
       ? `${WS_URL}/ws/view/${encodeURIComponent(this.options.viewToken)}`
       : `${WS_URL}/ws/notes/${encodeURIComponent(this.options.slug ?? "")}`;
     this.ws = new WebSocket(url);
+    this.ws.binaryType = "arraybuffer";
 
     this.ws.onopen = () => {
       this.ws?.send(
@@ -106,8 +111,6 @@ export class NoteCollaboration {
           if (!this.pendingUpdate && this.unacked.length === 0) {
             this.notifySaveStatus("saved", new Date());
           }
-        } else if (data.type === "awareness") {
-          this.handleAwareness(data);
         } else if (data.type === "note_deleted") {
           this.stopReconnecting();
           this.options.onNoteUnavailable?.("deleted");
@@ -129,20 +132,13 @@ export class NoteCollaboration {
           }
           console.error(data.message);
         }
-      } else if (event.data instanceof ArrayBuffer) {
-        const bytes = new Uint8Array(event.data);
-        if (bytes[0] === 1) {
+      } else {
+        const bytes = new Uint8Array(event.data as ArrayBuffer);
+        if (bytes[0] === FRAME_SNAPSHOT || bytes[0] === FRAME_UPDATE) {
           Y.applyUpdate(this.ydoc, bytes.slice(1), "remote");
-        } else if (bytes[0] === 2) {
-          Y.applyUpdate(this.ydoc, bytes.slice(1), "remote");
+        } else if (bytes[0] === FRAME_AWARENESS) {
+          this.handleAwareness(JSON.parse(new TextDecoder().decode(bytes.subarray(1))));
         }
-      } else if (event.data instanceof Blob) {
-        event.data.arrayBuffer().then((buf) => {
-          const bytes = new Uint8Array(buf);
-          if (bytes[0] === 1 || bytes[0] === 2) {
-            Y.applyUpdate(this.ydoc, bytes.slice(1), "remote");
-          }
-        });
       }
     };
 
@@ -190,6 +186,12 @@ export class NoteCollaboration {
     this.ws = null;
   }
 
+  /** Adds text without an editor, for example the first page of a new note. */
+  write(text: string) {
+    this.ytext.insert(0, text);
+    this.sendUpdate(Y.encodeStateAsUpdate(this.ydoc));
+  }
+
   sendUpdate(update: Uint8Array) {
     this.pendingUpdate = this.pendingUpdate
       ? Y.mergeUpdates([this.pendingUpdate, update])
@@ -222,7 +224,7 @@ export class NoteCollaboration {
   private sendFrame(update: Uint8Array) {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
     const payload = new Uint8Array(update.length + 1);
-    payload[0] = 2;
+    payload[0] = FRAME_UPDATE;
     payload.set(update, 1);
     this.ws.send(payload);
   }

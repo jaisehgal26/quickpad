@@ -5,7 +5,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Eye } from "lucide-react";
-import { NotepadShell } from "@/components/layout/notepad-shell";
+import { Desk, DeskHeader, Sheet } from "@/components/layout/desk";
+import { MessagePage } from "@/components/layout/message-page";
+import { ModeToggle } from "@/components/layout/mode-toggle";
+import { buttonClass } from "@/components/ui/button";
 import { CollaborativeEditor } from "@/components/editor/collaborative-editor";
 import { api, type ReadonlyNote } from "@/lib/api";
 import { NoteCollaboration, type ConnectionState } from "@/lib/collaboration";
@@ -53,35 +56,37 @@ export function ReadonlyNoteView({ token }: { token: string }) {
 
   if (state === "unavailable") {
     return (
-      <NotepadShell>
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <h1 className="text-lg font-medium">This link is no longer available</h1>
-          <p className="max-w-sm text-sm text-neutral-500">
-            The note was deleted or expired, or the owner created a new read-only link.
-          </p>
-          <Link href="/" className="text-sm text-violet-700 underline">
-            Go to QuickPad
-          </Link>
-        </div>
-      </NotepadShell>
+      <MessagePage
+        binding="Read-only link"
+        title="This link is no longer available"
+        description="The note was deleted or expired, or the owner created a new read-only link."
+      >
+        <Link href="/" className={buttonClass({ className: "justify-self-start" })}>
+          Start a new note
+        </Link>
+      </MessagePage>
     );
   }
 
+  const title = !note || note.title === "Untitled" ? "Shared note" : note.title;
+
   return (
-    <NotepadShell>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-neutral-200 px-4 py-2 sm:px-6">
-          <h1 className="truncate text-base font-medium">{note?.title ?? "Loading…"}</h1>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded border border-neutral-200 bg-neutral-50 px-2 py-1 text-xs text-neutral-600">
-            <Eye className="h-3.5 w-3.5" aria-hidden />
+    <Desk>
+      <DeskHeader>
+        <h1 className="min-w-0 truncate font-medium sm:ml-3">{title}</h1>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <span className="badge neutral sm">
+            <Eye className="size-3.5" aria-hidden />
             Read only
             {connection === "connected" ? " · live" : ""}
           </span>
+          <ModeToggle />
         </div>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-2 sm:px-6 sm:py-3">
-          {collab ? <CollaborativeEditor collab={collab} readOnly /> : null}
-        </div>
-      </div>
-    </NotepadShell>
+      </DeskHeader>
+      <Sheet>
+        {collab && <CollaborativeEditor collab={collab} readOnly />}
+        <div className="pane" aria-hidden />
+      </Sheet>
+    </Desk>
   );
 }

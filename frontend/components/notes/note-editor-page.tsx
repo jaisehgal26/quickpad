@@ -3,15 +3,15 @@
 /* eslint-disable react-hooks/set-state-in-effect -- data fetch and collab lifecycle on mount */
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { NotepadShell } from "@/components/layout/notepad-shell";
+import { Desk, LoadingSheet, Sheet } from "@/components/layout/desk";
 import { NoteUnavailableView } from "@/components/notes/note-unavailable-view";
 import { CollaborativeEditor } from "@/components/editor/collaborative-editor";
 import { ShareDialog } from "@/components/notes/share-dialog";
 import { PasswordGate } from "@/components/notes/password-gate";
 import { NoteSettings } from "@/components/notes/note-settings";
 import { DeleteNoteDialog } from "@/components/notes/delete-note-dialog";
-import { NotepadHeader } from "@/components/notes/notepad-header";
-import { EditorFooter } from "@/components/notes/editor-footer";
+import { NoteHeader } from "@/components/notes/note-header";
+import { SheetFooter } from "@/components/notes/sheet-footer";
 import {
   NoteCollaboration,
   type AwarenessUser,
@@ -55,6 +55,8 @@ export function NoteEditorPage({
   const [connectionState, setConnectionState] = useState<ConnectionState>("connecting");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ state: "saved", savedAt: null });
   const collabRef = useRef<NoteCollaboration | null>(null);
+  // Set while this person deletes the note, so the server's "deleted" news does not replace the page.
+  const deletingRef = useRef(false);
 
   const lockNote = useCallback(() => {
     clearAccessToken(slug);
@@ -74,6 +76,7 @@ export function NoteEditorPage({
 
   const showNoteUnavailable = useCallback(
     (reason: "deleted" | "missing" | "expired" = "expired") => {
+      if (deletingRef.current) return;
       clearAccessToken(slug);
       clearNoteStorage(slug);
       destroyCollab();
@@ -172,7 +175,7 @@ export function NoteEditorPage({
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey) {
-        if (e.shiftKey && e.key === "s") {
+        if (e.shiftKey && e.key.toLowerCase() === "s") {
           e.preventDefault();
           setShareOpen(true);
         } else if (e.key === ",") {
@@ -185,51 +188,27 @@ export function NoteEditorPage({
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  if (loading) {
-    return (
-      <NotepadShell>
-        <div className="flex flex-1 items-center justify-center">
-          <div className="h-8 w-8 animate-pulse rounded-full bg-neutral-200" />
-        </div>
-      </NotepadShell>
-    );
-  }
-
   if (unavailable) {
     return (
-      <NotepadShell>
-        <NoteUnavailableView
-          slug={slug}
-          canCreate={canClaimSlug}
-          reason={unavailableReason ?? undefined}
-          onCreated={async () => {
-            setUnavailable(false);
-            setUnavailableReason(null);
-            setCanClaimSlug(false);
-            await loadNote();
-          }}
-        />
-      </NotepadShell>
+      <NoteUnavailableView
+        slug={slug}
+        canCreate={canClaimSlug}
+        reason={unavailableReason ?? undefined}
+        onCreated={async () => {
+          setUnavailable(false);
+          setUnavailableReason(null);
+          setCanClaimSlug(false);
+          await loadNote();
+        }}
+      />
     );
   }
 
   if (needsPassword) {
-    return (
-      <NotepadShell>
-        <PasswordGate slug={slug} onUnlocked={() => void loadNote()} />
-      </NotepadShell>
-    );
+    return <PasswordGate slug={slug} onUnlocked={loadNote} />;
   }
 
-  if (!note || !collab) {
-    return (
-      <NotepadShell>
-        <div className="flex flex-1 items-center justify-center">
-          <div className="h-8 w-8 animate-pulse rounded-full bg-neutral-200" />
-        </div>
-      </NotepadShell>
-    );
-  }
+  if (loading || !note || !collab) return <LoadingSheet />;
 
   const toggleReadOnly = async () => {
     if (!note) return;
@@ -248,9 +227,8 @@ export function NoteEditorPage({
   };
 
   return (
-    <NotepadShell>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <NotepadHeader
+    <Desk>
+      <NoteHeader
         note={note}
         content={content}
         presence={presence}
@@ -262,28 +240,24 @@ export function NoteEditorPage({
         onToggleReadOnly={() => void toggleReadOnly()}
       />
 
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-2 sm:px-6 sm:py-3">
-          <CollaborativeEditor
-            collab={collab}
-            readOnly={readOnly}
-            onChange={setContent}
-          />
-        </div>
-      </div>
-
-      <EditorFooter
-        content={content}
-        connectionState={connectionState}
-        saveStatus={saveStatus}
-      />
-      </div>
+      <Sheet>
+        <CollaborativeEditor collab={collab} readOnly={readOnly} onChange={setContent} />
+        <SheetFooter
+          content={content}
+          readOnly={readOnly}
+          connectionState={connectionState}
+          saveStatus={saveStatus}
+        />
+      </Sheet>
 
       <ShareDialog note={note} open={shareOpen} onClose={() => setShareOpen(false)} />
       <DeleteNoteDialog
         note={note}
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
+        onDeleting={(deleting) => {
+          deletingRef.current = deleting;
+        }}
         onDeleted={destroyCollab}
       />
       <NoteSettings
@@ -293,6 +267,6 @@ export function NoteEditorPage({
         onPasswordRequired={lockNote}
         onPasswordRemoved={() => void loadNote()}
       />
-    </NotepadShell>
+    </Desk>
   );
 }

@@ -20,7 +20,7 @@ export function EditorStatusBar({
     <div className="flex min-w-0 items-center gap-2">
       {showConnection && <ConnectionIndicator state={connectionState} />}
       {showConnection && showSave && (
-        <span className="shrink-0 text-neutral-300" aria-hidden>
+        <span className="shrink-0 text-muted" aria-hidden>
           ·
         </span>
       )}

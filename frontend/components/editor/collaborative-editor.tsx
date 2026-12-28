@@ -28,7 +28,7 @@ export function CollaborativeEditor({
     const undoManager = new Y.UndoManager(ytext);
 
     const updateHandler = (update: Uint8Array, origin: unknown) => {
-      if (origin !== "remote") {
+      if (origin !== "remote" && !readOnly) {
         collab.sendUpdate(update);
       }
     };
@@ -53,14 +53,16 @@ export function CollaborativeEditor({
         EditorState.readOnly.of(!!readOnly),
         updateListener,
         EditorView.theme({
-          "&": { height: "100%", fontSize: "16px", minHeight: "0" },
+          "&": { height: "100%", fontSize: "17px", minHeight: "0" },
           ".cm-scroller": {
             fontFamily: "var(--font-geist-sans), system-ui, sans-serif",
-            lineHeight: "1.7",
+            lineHeight: "inherit",
             overflow: "auto",
             height: "100%",
           },
-          ".cm-content": { padding: "8px 0" },
+          ".cm-content": { padding: "36px 0", caretColor: "var(--ui-primary-text)" },
+          ".cm-line": { padding: "0 clamp(1.25rem, 6vw, 3.5rem)" },
+          ".cm-placeholder": { color: "var(--ui-muted)" },
           "&.cm-focused": { outline: "none" },
           ".cm-gutters": { display: "none" },
         }),
@@ -79,7 +81,7 @@ export function CollaborativeEditor({
   return (
     <div
       ref={containerRef}
-      className="h-full min-h-0 w-full flex-1"
+      className="note-text h-full min-h-0 w-full flex-1"
       aria-label="Note editor"
     />
   );

@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Marcellus } from "next/font/google";
 import { JsonLd } from "@/components/seo/json-ld";
-import { Providers } from "@/components/providers";
+import { KitBehavior } from "@/components/ui/kit-behavior";
+import { colorModeScript } from "@/lib/color-mode";
 import { defaultMetadata, websiteJsonLd } from "@/lib/seo";
 import "./globals.css";
 
@@ -15,11 +16,20 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const marcellus = Marcellus({
+  variable: "--font-marcellus",
+  subsets: ["latin"],
+  weight: "400",
+});
+
 export const metadata: Metadata = {
   ...defaultMetadata,
   icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
-    apple: [{ url: "/apple-icon.svg", type: "image/svg+xml" }],
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/icon.svg", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: [{ url: "/apple-icon.png", type: "image/png", sizes: "180x180" }],
   },
 };
 
@@ -27,6 +37,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#371460",
 };
 
 export default function RootLayout({
@@ -35,10 +46,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full`}>
+    <html
+      lang="en"
+      data-theme="amethyst"
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable} ${marcellus.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: colorModeScript }} />
+      </head>
       <body className="h-dvh overflow-hidden antialiased" suppressHydrationWarning>
         <JsonLd data={websiteJsonLd()} />
-        <Providers>{children}</Providers>
+        {children}
+        <KitBehavior />
       </body>
     </html>
   );

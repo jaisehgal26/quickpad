@@ -49,7 +49,7 @@ quickpad/
 
 | Layer | Technology |
 |-------|------------|
-| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, CodeMirror 6, Yjs |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, UI Kit, CodeMirror 6, Yjs |
 | Backend | FastAPI, SQLAlchemy 2 (async), Alembic, y-py |
 | Database | PostgreSQL 16 (Neon in production) |
 | Cache / PubSub | Redis 7 (Upstash in production) |

@@ -4,7 +4,7 @@ Next.js App Router UI for collaborative note editing.
 
 **Path:** `frontend/`
 
-**Stack:** Next.js 16, React 19, TypeScript, Tailwind CSS 4, CodeMirror 6, Yjs, Vitest, Playwright
+**Stack:** Next.js 16, React 19, TypeScript, Tailwind CSS 4, UI Kit, CodeMirror 6, Yjs, Vitest, Playwright
 
 ---
 
@@ -14,8 +14,8 @@ Next.js App Router UI for collaborative note editing.
 frontend/
 ├── app/                          # Next.js App Router
 │   ├── page.tsx                  # Homepage
-│   ├── layout.tsx                # Root layout (fonts, SEO, providers)
-│   ├── globals.css               # Tailwind + dialog styles
+│   ├── layout.tsx                # Root layout (fonts, SEO, UI Kit theme)
+│   ├── globals.css               # Tailwind + UI Kit, then the desk and paper
 │   ├── [slug]/                   # Dynamic note route
 │   │   ├── page.tsx              # Note editor (server → client)
 │   │   ├── loading.tsx           # Route loading spinner
@@ -28,15 +28,19 @@ frontend/
 │   ├── editor/
 │   │   └── collaborative-editor.tsx   # CodeMirror + Yjs
 │   ├── layout/
-│   │   ├── notepad-shell.tsx          # Page chrome wrapper
+│   │   ├── desk.tsx                   # Desk, its top bar, the note's sheet
+│   │   ├── pad.tsx                    # The pad: address on the binding, sheet below
+│   │   ├── message-page.tsx           # Missing, expired and closed links
+│   │   ├── mode-toggle.tsx            # Light or dark
 │   │   └── quickpad-logo.tsx          # Brand logo
-│   ├── notes/                         # Feature components (16 files)
+│   ├── notes/                         # Feature components
 │   ├── seo/json-ld.tsx
-│   ├── ui/                            # Button, Input, Badge
-│   └── providers.tsx                  # Sonner toaster
+│   └── ui/                            # Shared parts built on UI Kit (Button, Input, Modal, Tip, ...)
 ├── lib/                          # Shared logic
 │   ├── api.ts                    # REST client
 │   ├── collaboration.ts          # Yjs + WebSocket
+│   ├── first-page.ts             # Saves what was written on the home pad
+│   ├── tear.ts                   # The sheet tears in two when a note is deleted
 │   ├── storage.ts                # Browser storage (tokens, session)
 │   ├── validation.ts             # Slug validation
 │   ├── note-path.ts              # URL builders, reserved slugs
@@ -46,7 +50,7 @@ frontend/
 │   └── utils.ts                  # cn(), date formatters
 ├── tests/                        # Vitest unit tests
 ├── playwright/                   # E2E tests
-├── public/                       # Static assets (icon.svg, etc.)
+├── public/                       # Static assets (icon.svg, and the PNG and ICO files made from it)
 ├── vercel.json                   # Vercel build config
 └── .env.example
 ```
@@ -86,7 +90,7 @@ Requires backend running at `http://localhost:8000` (Docker or manual).
 
 | Route | File | Description |
 |-------|------|-------------|
-| `/` | `app/page.tsx` | Homepage: hero + `CreateNoteForm` |
+| `/` | `app/page.tsx` | Homepage: heading + `NewNotePad` |
 | `/:slug` | `app/[slug]/page.tsx` | Note editor via `NoteEditorPage` |
 | `/n/:slug` | — | Permanent redirect to `/:slug` (`next.config.ts`) |
 
@@ -109,19 +113,19 @@ Note pages use `noIndex: true` — only the homepage is indexed.
 
 | State | Trigger | UI |
 |-------|---------|----|
-| Loading | Initial fetch | Spinner |
+| Loading | Initial fetch | `LoadingSheet` |
 | Password required | API 401 | `PasswordGate` |
 | Unavailable (404) | Note missing | `NoteUnavailableView` with "Create this note" |
 | Unavailable (410) | Expired/deleted | `NoteUnavailableView` without create |
-| Editor | Note loaded + collab ready | Header + editor + footer + modals |
-| Waiting for collab | Note loaded, collab connecting | Spinner |
+| Editor | Note loaded + collab ready | Header + sheet (editor + footer) + dialogs |
+| Waiting for collab | Note loaded, collab connecting | `LoadingSheet` |
 
 ### Keyboard shortcuts
 
 | Shortcut | Action |
 |----------|--------|
 | `Ctrl/Cmd + Shift + S` | Open share dialog |
-| `Ctrl/Cmd + ,` | Open settings |
+| `Ctrl/Cmd + ,` | Open the password dialog |
 
 ---
 
@@ -131,7 +135,9 @@ Note pages use `noIndex: true` — only the homepage is indexed.
 
 | Component | Purpose |
 |-----------|---------|
-| `NotepadShell` | Gray background, centered white card, full viewport |
+| `Desk`, `DeskHeader`, `Sheet`, `LoadingSheet` | Every page is a desk with paper on it |
+| `Pad` | Address on the binding, sheet below; used on the homepage and message pages |
+| `MessagePage` | Says why there is no note here |
 | `QuickPadLogo` | SVG icon + "QuickPad" wordmark |
 
 ### Note editing
@@ -140,30 +146,30 @@ Note pages use `noIndex: true` — only the homepage is indexed.
 |-----------|---------|
 | `NoteEditorPage` | Main controller: fetch, collab lifecycle, state machine |
 | `CollaborativeEditor` | CodeMirror 6 bound to Yjs via `y-codemirror.next` |
-| `CreateNoteForm` | Homepage: random or custom slug creation with availability check |
+| `NewNotePad` | Homepage: write first, choose an address or not, then tear off the sheet to create the note |
 | `NoteUnavailableView` | 404/410 handling; create-on-404 for valid slugs |
-| `PasswordGate` | Password unlock form |
+| `PasswordGate` | Sealed envelope with the unlock form |
 
 ### Header / toolbar
 
 | Component | Purpose |
 |-----------|---------|
-| `NotepadHeader` | Logo, status, action icons, share button, mobile menu |
-| `NoteActionButtons` | Copy-all and export-as-.txt icons |
-| `HeaderOverflowMenu` | Mobile-only dropdown for all header actions |
-| `EditorStatusBar` | Connection + save status (desktop header) |
+| `NoteHeader` | Address, status, people, lock, password, menu, share |
+| `MoreMenu` | New note, copy, export, delete; on a phone also lock and password |
+| `People` | Who else has the note open |
+| `EditorStatusBar` | Connection + save status (header, or the foot of the sheet on a phone) |
 | `ConnectionIndicator` | Dot + label for connection state |
-| `SaveStatusIndicator` | "Saving…" or "Last action at…" timestamp |
-| `EditorFooter` | Word/char counts, read/speak time; mobile status |
+| `SaveStatusIndicator` | "Saving…" or "Saved 5:42 PM" |
+| `SheetFooter` | Word/character counts, read/speak time; status on a phone |
 
 ### Dialogs
 
 | Component | Purpose |
 |-----------|---------|
-| `ShareDialog` | Copy/share note URL |
+| `ShareDialog` | Two slips: a link to write, a link to only read |
 | `NoteSettings` | Set or remove password |
 | `RemovePasswordDialog` | Confirm password to remove protection |
-| `DeleteNoteDialog` | Type slug to confirm; deletes and redirects home |
+| `DeleteNoteDialog` | Type slug to confirm; deletes, tears the sheet and goes home |
 
 ---
 
@@ -193,7 +199,7 @@ Base URL: `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`)
 - Creates `Y.Doc` + `Y.Text("content")`
 - IndexedDB persistence per slug (`quickpad-{slug}`)
 - WebSocket to `/ws/notes/{slug}` with auth payload
-- Binary Yjs updates (prefix `\x01` snapshot, `\x02` update)
+- Binary Yjs updates (prefix `\x01` snapshot, `\x02` update, `\x03` presence)
 - Awareness/presence broadcasting
 - Auto-reconnect every 2s (stops on destroy or note unavailable)
 - Callbacks: connection state, save status, awareness, read-only, auth required, note unavailable

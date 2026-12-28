@@ -1,50 +1,224 @@
 @import "tailwindcss";
-
-:root {
-  --background: #ececec;
-  --foreground: #171717;
-  --paper: #ffffff;
-}
+@import "@jaisehgal26/ui-kit";
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-marcellus), Optima, Candara, serif;
+}
+
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-edge) transparent;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    height: 100%;
+  }
+
+  body {
+    background: var(--desk);
+    color: var(--ui-ink);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+}
+
+:root {
+  --desk: color-mix(in oklab, #421675 84%, #0b0512);
+  --desk-facet: #ffffff0a;
+}
+:root[data-mode="dark"] {
+  --desk: color-mix(in oklab, #4f2a81 22%, #0a080d);
+  --desk-facet: #ffffff05;
+}
+
+/* The desk is always dark, so the kit's buttons on it are drawn for a dark page. */
+.desk {
+  color-scheme: dark;
+  color: var(--ui-ink);
+  --ui-muted: #ffffffbf;
+  background:
+    conic-gradient(
+      from 200deg at 72% 118%,
+      #0000 0 30deg,
+      var(--desk-facet) 30deg 74deg,
+      #0000 74deg 118deg,
+      var(--desk-facet) 118deg 152deg,
+      #0000 152deg
+    ),
+    var(--desk);
+}
+
+/* Paper follows the page: light by day, dark by night. Dialogs are paper too. */
+.paper {
+  color-scheme: light;
+  color: var(--ui-ink);
+  --ui-muted: light-dark(#5c5964, #adaab4);
+  --paper: light-dark(#fffdf9, #26222d);
+  --rule: light-dark(#e9e2f0, #37313f);
+  --perforation: light-dark(#b9adcb, #5b5268);
+  background: var(--paper);
+}
+:root[data-mode="dark"] .paper {
+  color-scheme: dark;
+}
+
+/* The strip that holds the pad together, with the address on it */
+.binding {
+  color-scheme: light;
+  --binding: #cbaa72;
+  --ui-ink: #2b1d08;
+  --ui-muted: #4f3a17;
+  --ui-danger-text: #7a1016;
+  color: var(--ui-ink);
+  background: var(--binding);
+}
+:root[data-mode="dark"] .binding {
+  --binding: #ab8c5a;
+  --ui-muted: #33240b;
+  --ui-danger-text: #5c0a10;
+}
+
+/* Ruled lines. The text above them needs the same line height. */
+.ruled {
+  --line: 36px;
+  line-height: var(--line);
+  background: repeating-linear-gradient(
+      #0000 0 calc(var(--line) - 1px),
+      var(--rule) calc(var(--line) - 1px) var(--line)
+    )
+    0 0 local;
+}
+
+/* The note itself: the same lines, moving with the text */
+.note-text {
+  line-height: 36px;
+}
+.note-text .cm-content {
+  background: repeating-linear-gradient(#0000 0 35px, var(--rule) 35px 36px);
+}
+
+.perforated {
+  border-top: 2px dashed var(--perforation);
+}
+
+/* A sheet that has been torn off: small bites along its top edge */
+.torn-edge {
+  mask: radial-gradient(circle 3.5px at 7px 0, #0000 92%, #000) 0 0 / 14px 100%;
+}
+
+/* More sheets under this one */
+.sheets-below {
+  border-radius: 0 0 0.5rem 0.5rem;
+  --below: light-dark(#e4dcee, #1e1b24);
+  --below-2: light-dark(#cfc3de, #17141b);
+  color-scheme: light;
+  box-shadow:
+    0 6px 0 -1px var(--below),
+    0 12px 0 -3px var(--below-2);
+}
+:root[data-mode="dark"] .sheets-below {
+  color-scheme: dark;
+}
+
+/* The top sheet of the pad comes off once its note is saved */
+.top-sheet {
+  transform-origin: 0 0;
+  transition:
+    transform 0.45s cubic-bezier(0.5, 0, 0.2, 1),
+    opacity 0.45s;
+}
+.top-sheet[data-torn] {
+  transform: translate(0.75rem, 2.5rem) rotate(3deg);
+  opacity: 0;
+}
+
+/* A sealed envelope. data-open lifts the flap. */
+.envelope {
+  perspective: 60rem;
+}
+.flap {
+  color-scheme: light;
+  height: 8.5rem;
+  transform-origin: 50% 0;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: light-dark(#eae1f1, #342e3e);
+  transition: transform 0.5s cubic-bezier(0.5, 0, 0.2, 1);
+}
+:root[data-mode="dark"] .flap {
+  color-scheme: dark;
+}
+.seal {
+  transition:
+    scale 0.25s,
+    opacity 0.25s;
+  background: var(--ui-primary);
+  box-shadow:
+    inset 0 0 0 3px #ffffff2e,
+    0 0 0 4px color-mix(in oklab, var(--ui-primary) 88%, #000);
+}
+.envelope[data-open] .flap {
+  transform: rotateX(170deg);
+}
+.envelope[data-open] .seal {
+  scale: 1.3;
+  opacity: 0;
+}
+
+/* Glass over a note that can only be read */
+.pane {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    #0000 0 18%,
+    var(--sheen) 18% 27%,
+    #0000 27% 31%,
+    var(--sheen) 31% 34%,
+    #0000 34%
+  );
+  --sheen: light-dark(#6437a20b, #ffffff07);
+}
+
+/* A slip comes away a little once its link is copied */
+.slip {
+  transition: transform var(--ui-slow) var(--ui-spring);
+  transform-origin: 0 0;
+}
+.slip:has([data-copied]) {
+  transform: translate(0.25rem, 0.25rem) rotate(0.8deg);
+}
+
+/* On a phone, sharing comes up from the bottom edge */
+@media (width < 40rem) {
+  .modal.from-below {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+  }
+  .modal.from-below[open] {
+    animation: from-below 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes from-below {
+  from {
+    translate: 0 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
-  }
-}
-
-html {
-  -webkit-text-size-adjust: 100%;
-  height: 100%;
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
-  height: 100%;
-  overflow: hidden;
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
-}
-
-@layer components {
-  .dialog-overlay {
-    @apply fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4;
-  }
-
-  .dialog-panel {
-    @apply max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-xl border border-neutral-200 bg-white p-4 shadow-lg sm:rounded-lg sm:p-6;
-  }
-
-  .dialog-actions {
-    @apply flex flex-col-reverse gap-2 sm:flex-row sm:justify-end;
   }
 }

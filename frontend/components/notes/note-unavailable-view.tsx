@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { MessagePage } from "@/components/layout/message-page";
+import { Button, buttonClass } from "@/components/ui/button";
+import { ErrorText } from "@/components/ui/error-text";
 import { api, ApiError } from "@/lib/api";
 import { validateCustomSlug } from "@/lib/validation";
 
@@ -32,7 +33,7 @@ export function NoteUnavailableView({
     reason === "deleted"
       ? "This note was deleted and is no longer available."
       : showCreate
-        ? `There is no note at /${slug} yet. You can create it and start writing.`
+        ? "Nobody has written at this address yet. Create the note and it is yours to start."
         : "This note may have expired, been deleted, or does not exist.";
 
   const handleCreate = async () => {
@@ -48,32 +49,22 @@ export function NoteUnavailableView({
   };
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center sm:py-24">
-      <h1 className="text-xl font-medium">Note unavailable</h1>
-      <p className="max-w-sm text-neutral-500">
-        {description}
-      </p>
-
-      {showCreate && (
-        <Button size="lg" onClick={() => void handleCreate()} disabled={creating}>
-          {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          Create this note
-        </Button>
-      )}
-
-      {error && (
-        <p className="text-sm text-red-600" role="alert">
-          {error}
-        </p>
-      )}
-
-      <Link
-        href="/"
-        className={`cursor-pointer text-sm text-violet-600 hover:underline ${creating ? "pointer-events-none opacity-50" : ""}`}
-        aria-disabled={creating}
-      >
-        Back to home
-      </Link>
-    </div>
+    <MessagePage
+      binding={slug}
+      title={showCreate ? "A blank page" : "Note unavailable"}
+      description={description}
+    >
+      <div className="flex flex-wrap gap-2">
+        {showCreate && (
+          <Button variant="primary" onClick={() => void handleCreate()} loading={creating}>
+            Create this note
+          </Button>
+        )}
+        <Link href="/" className={buttonClass()}>
+          {showCreate ? "Back to the pad" : "Start a new note"}
+        </Link>
+      </div>
+      <ErrorText>{error}</ErrorText>
+    </MessagePage>
   );
 }
