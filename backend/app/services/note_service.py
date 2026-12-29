@@ -69,6 +69,7 @@ class NoteService:
             existing = await self.get_by_slug(slug)
             if existing:
                 raise SlugConflictError("This URL is already taken")
+            await self._free_deleted_slug(slug)
 
         note = Note(
             slug=slug,
@@ -78,6 +79,17 @@ class NoteService:
         self.db.add(note)
         await self.db.flush()
         return note
+
+    async def _free_deleted_slug(self, slug: str) -> None:
+        """A deleted note keeps its row, but slugs are unique, so its slug has to change first."""
+        result = await self.db.execute(
+            select(Note).where(Note.slug == slug, Note.deleted_at.is_not(None))
+        )
+        deleted = result.scalar_one_or_none()
+        if deleted:
+            # No address can start with "~", so nobody can open or claim this one.
+            deleted.slug = f"~{deleted.id.hex}"
+            await self.db.flush()
 
     async def check_slug_availability(self, slug: str) -> tuple[bool, str | None, str | None]:
         slug = slug.strip().lower()

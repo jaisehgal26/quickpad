@@ -179,6 +179,26 @@ async def _protect(client, slug: str, password: str) -> None:
 
 
 @pytest.mark.asyncio
+async def test_address_of_a_deleted_note_can_be_used_again(client):
+    old_ids = []
+    for _ in range(3):
+        res = await client.get("/api/notes/used-again/availability")
+        assert res.json()["available"] is True
+        res = await client.post("/api/notes", json={"custom_slug": "used-again"})
+        assert res.status_code == 201
+        assert res.json()["note"]["id"] not in old_ids
+        old_ids.append(res.json()["note"]["id"])
+        # The old read-only link must not open the new note.
+        res = await client.post("/api/notes/used-again/readonly-link")
+        old_token = res.json()["token"]
+        assert (await client.delete("/api/notes/used-again")).status_code == 204
+
+    res = await client.post("/api/notes", json={"custom_slug": "used-again"})
+    assert res.status_code == 201
+    assert (await client.get(f"/api/view/{old_token}")).status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_unlock_token_is_bound_to_its_note(client):
     await _protect(client, "note-a", "password-a")
     await _protect(client, "note-b", "password-b")
