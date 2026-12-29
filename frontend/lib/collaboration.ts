@@ -2,6 +2,7 @@
 
 import * as Y from "yjs";
 import { IndexeddbPersistence } from "y-indexeddb";
+import { hasUnsent, markUnsent, textDatabase } from "@/lib/offline-notes";
 
 const PRESENCE_HEARTBEAT_MS = 10_000;
 const PRESENCE_TTL_MS = 30_000;
@@ -24,6 +25,8 @@ export interface CollabOptions {
   /** Editor connections use the slug. Read-only viewers use `viewToken` and never know it. */
   slug?: string;
   viewToken?: string;
+  /** Lets text written offline be sent after the page was closed and opened again. */
+  noteId?: string;
   sessionId: string;
   connectionId?: string;
   accessToken?: string | null;
@@ -60,18 +63,23 @@ export class NoteCollaboration {
   private reconnectAttempts = 0;
   // Updates sent but not yet acknowledged by the server as committed to the database.
   private unacked: Uint8Array[] = [];
+  // An earlier page left text on this device that the server never confirmed.
+  private leftover = false;
 
   constructor(options: CollabOptions) {
     this.options = options;
     this.connectionId = options.connectionId ?? crypto.randomUUID();
     this.ytext = this.ydoc.getText("content");
     if (typeof window !== "undefined" && options.slug) {
-      this.persistence = new IndexeddbPersistence(`quickpad-${options.slug}`, this.ydoc);
+      this.persistence = new IndexeddbPersistence(textDatabase(options.slug), this.ydoc);
+      this.leftover = !!options.noteId && hasUnsent(options.noteId);
+      window.addEventListener("online", this.reconnectNow);
     }
   }
 
   connect() {
     if (!this.shouldReconnect) return;
+    this.reconnectTimer = null;
 
     this.options.onStateChange?.("connecting");
     const url = this.options.viewToken
@@ -100,6 +108,7 @@ export class NoteCollaboration {
           this.options.onStateChange?.("connected");
           this.options.onReadOnly?.(data.readOnly);
           if (data.readOnly) this.unacked = [];
+          else if (this.leftover) void this.sendLeftover();
           this.resendUnacked();
           this.flushPendingUpdate();
           this.startPresence();
@@ -109,6 +118,7 @@ export class NoteCollaboration {
         } else if (data.type === "ack") {
           this.unacked.shift();
           if (!this.pendingUpdate && this.unacked.length === 0) {
+            if (this.options.noteId && !this.leftover) markUnsent(this.options.noteId, false);
             this.notifySaveStatus("saved", new Date());
           }
         } else if (data.type === "note_deleted") {
@@ -176,6 +186,23 @@ export class NoteCollaboration {
     this.reconnectTimer = setTimeout(() => this.connect(), delay);
   }
 
+  /** The device is back online, so do not wait for the next try. */
+  private reconnectNow = () => {
+    if (!this.reconnectTimer) return;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.reconnectAttempts = 0;
+    this.connect();
+  };
+
+  /** Sends the whole text once. The server already having parts of it is fine. */
+  private async sendLeftover() {
+    await this.persistence?.whenSynced;
+    if (!this.shouldReconnect || !this.leftover) return;
+    this.leftover = false;
+    this.sendUpdate(Y.encodeStateAsUpdate(this.ydoc));
+  }
+
   private stopReconnecting() {
     this.shouldReconnect = false;
     if (this.reconnectTimer) {
@@ -193,6 +220,7 @@ export class NoteCollaboration {
   }
 
   sendUpdate(update: Uint8Array) {
+    if (this.options.noteId) markUnsent(this.options.noteId, true);
     this.pendingUpdate = this.pendingUpdate
       ? Y.mergeUpdates([this.pendingUpdate, update])
       : update;
@@ -304,6 +332,7 @@ export class NoteCollaboration {
   }
 
   destroy() {
+    window.removeEventListener("online", this.reconnectNow);
     this.stopPresence();
     this.stopReconnecting();
     this.flushPendingUpdate();

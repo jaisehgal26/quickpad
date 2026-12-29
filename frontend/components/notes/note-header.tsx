@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, Download, Home, KeyRound, Lock, LockOpen, Share2, Trash2 } from "lucide-react";
+import { Copy, Download, Home, KeyRound, Lock, LockOpen, MonitorDown, Share2, Trash2 } from "lucide-react";
 import { DeskHeader } from "@/components/layout/desk";
 import { ModeToggle } from "@/components/layout/mode-toggle";
 import { EditorStatusBar } from "@/components/notes/editor-status-bar";
@@ -12,6 +12,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { MoreMenu } from "@/components/ui/more-menu";
 import type { Note } from "@/lib/api";
 import type { AwarenessUser, ConnectionState, SaveStatus } from "@/lib/collaboration";
+import { useInstall } from "@/lib/pwa";
 import { copyNoteContent, exportNoteAsTxt, noteExportFilename } from "@/lib/note-export";
 
 interface NoteHeaderProps {
@@ -38,6 +39,7 @@ export function NoteHeader({
   onToggleReadOnly,
 }: NoteHeaderProps) {
   const router = useRouter();
+  const install = useInstall();
   const [copied, setCopied] = useState(false);
   const LockIcon = note.is_read_only ? Lock : LockOpen;
   const lockLabel = note.is_read_only ? "Unlock note" : "Lock note (read-only)";
@@ -94,6 +96,7 @@ export function NoteHeader({
               icon: Download,
               onClick: () => exportNoteAsTxt(content, noteExportFilename(note.title, note.slug)),
             },
+            ...(install ? [{ label: "Install QuickPad", icon: MonitorDown, onClick: install }] : []),
             { label: "Delete note", icon: Trash2, onClick: onDelete, destructive: true },
           ]}
         />
