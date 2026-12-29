@@ -25,6 +25,7 @@ import {
   getDisplayName,
   clearNoteStorage,
 } from "@/lib/storage";
+import { forgetNote, lockOfflineNote, offlineNote, rememberNote } from "@/lib/offline-notes";
 import { api, type Note, ApiError } from "@/lib/api";
 
 const COLORS = ["#3b82f6", "#14b8a6", "#8b5cf6", "#f59e0b", "#ef4444", "#06b6d4"];
@@ -60,6 +61,7 @@ export function NoteEditorPage({
 
   const lockNote = useCallback(() => {
     clearAccessToken(slug);
+    lockOfflineNote(slug);
     collabRef.current?.destroy();
     collabRef.current = null;
     setCollab(null);
@@ -80,6 +82,7 @@ export function NoteEditorPage({
       clearAccessToken(slug);
       clearNoteStorage(slug);
       destroyCollab();
+      forgetNote(slug);
       setNote(null);
       setCanClaimSlug(false);
       setUnavailableReason(reason);
@@ -96,6 +99,7 @@ export function NoteEditorPage({
         accessToken: access ?? undefined,
         readonlyToken: readonlyToken && !access ? readonlyToken : undefined,
       });
+      if (!readonlyToken) rememberNote(data);
       setNote(data);
       setReadOnly(data.is_read_only || !!readonlyToken);
       setContent(data.content ?? "");
@@ -108,15 +112,25 @@ export function NoteEditorPage({
       if (e instanceof ApiError) {
         if (e.status === 401) {
           clearAccessToken(slug);
+          lockOfflineNote(slug);
           setNeedsPassword(true);
         } else if (e.status === 404) {
+          forgetNote(slug);
           setCanClaimSlug(true);
           setUnavailableReason("missing");
           setUnavailable(true);
         } else if (e.status === 410) {
+          forgetNote(slug);
           setCanClaimSlug(false);
           setUnavailableReason("expired");
           setUnavailable(true);
+        }
+      } else {
+        // No connection. Open the copy on this device, and the socket catches up later.
+        const saved = offlineNote(slug);
+        if (saved) {
+          setNote(saved);
+          setReadOnly(saved.is_read_only);
         }
       }
     } finally {
@@ -134,6 +148,7 @@ export function NoteEditorPage({
     const sessionId = getOrCreateSessionId();
     const instance = new NoteCollaboration({
       slug,
+      noteId: note.id,
       sessionId,
       accessToken: getAccessToken(slug),
       readonlyToken: note.is_password_protected ? undefined : readonlyToken,
@@ -258,7 +273,10 @@ export function NoteEditorPage({
         onDeleting={(deleting) => {
           deletingRef.current = deleting;
         }}
-        onDeleted={destroyCollab}
+        onDeleted={() => {
+          destroyCollab();
+          forgetNote(slug);
+        }}
       />
       <NoteSettings
         note={note}

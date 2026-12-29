@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { InstallButton } from "@/components/layout/pwa";
 import { ModeToggle } from "@/components/layout/mode-toggle";
 import { QuickPadLogo } from "@/components/layout/quickpad-logo";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,8 @@ export function DeskHeader({ children }: { children?: ReactNode }) {
         <QuickPadLogo compact={!!children} />
       </Link>
       {children ?? (
-        <div className="ml-auto">
+        <div className="ml-auto flex gap-1">
+          <InstallButton />
           <ModeToggle />
         </div>
       )}
